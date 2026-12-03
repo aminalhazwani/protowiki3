@@ -10,7 +10,7 @@
  *   lightbulbs + a bottom sheet with "N of M" pagination.
  * - Publish runs the pre-save "Before publishing" step with checks only.
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useSlots, watch } from 'vue'
 import { CdxButton, CdxDialog, CdxIcon, CdxToast } from '@wikimedia/codex'
 import {
   cdxIconAlert,
@@ -61,7 +61,22 @@ const props = defineProps<{
   section?: string | null
   /** Opened for a task: once detected, go to the first suggestion of these types. */
   focusTypes?: readonly string[] | null
+  /**
+   * `false` turns Suggestion Mode and Edit Check off for this editor (no toolbar
+   * lightbulb, no detection, no pre-publish checks), whatever the settings say.
+   */
+  suggestionsEnabled?: boolean
 }>()
+
+defineSlots<{
+  /**
+   * Desktop only: content for the column the suggestions sidebar uses (to the
+   * right of the article). Receives the editable surface, to measure its lines.
+   */
+  margin?: (props: { surface: HTMLElement | null }) => unknown
+}>()
+
+const slots = useSlots()
 
 const { editCount, editCountReady } = useEffectiveEditorEditCount()
 
@@ -77,6 +92,8 @@ const emit = defineEmits<{
 }>()
 
 const isMobile = computed(() => props.skin === 'mobile')
+/** Desktop margin content (the `margin` slot) takes the sidebar's column. */
+const hasMargin = computed(() => !!slots.margin && !isMobile.value)
 
 // ── Surface ──────────────────────────────────────────────────────────────────
 
@@ -129,10 +146,10 @@ const dismissingId = ref<string | null>(null)
 /** Blocks whose tone check was declined — not re-flagged this session. */
 const dismissedToneBlocks = new WeakSet<Element>()
 
-const modeEnabled = computed(() => suggestionSettings.enabled)
+const modeEnabled = computed(() => props.suggestionsEnabled !== false && suggestionSettings.enabled)
 
 function initialSuggestionsOn(): boolean {
-  if (!suggestionSettings.enabled) return false
+  if (!modeEnabled.value) return false
   if (isMobile.value) return true
   return suggestionSettings.firstTime ? false : suggestionSettings.rememberedToggle
 }
@@ -347,7 +364,7 @@ function showToast(text: string) {
 }
 
 watch(
-  () => suggestionSettings.enabled,
+  () => modeEnabled.value,
   (enabled) => {
     if (!enabled) {
       suggestionsOn.value = false
@@ -356,7 +373,7 @@ watch(
       review.value = null
       sheetOpen.value = false
       focusedId.value = null
-      emit('sidebar', false)
+      emit('sidebar', hasMargin.value)
       emit('detected', 0)
       scheduleLayout()
       return
@@ -373,7 +390,7 @@ watch(suggestionsOn, (on) => {
     suggestionSettings.rememberedToggle = on
     suggestionSettings.firstTime = false
   }
-  emit('sidebar', on && !isMobile.value)
+  emit('sidebar', (on && !isMobile.value) || hasMargin.value)
   if (!on) {
     sheetOpen.value = false
     focusedId.value = null
@@ -1393,7 +1410,7 @@ onMounted(async () => {
   const detection = runDetection()
   await minimumLoad
   loadingEditor.value = false
-  emit('sidebar', suggestionsOn.value && !isMobile.value)
+  emit('sidebar', (suggestionsOn.value && !isMobile.value) || hasMargin.value)
   if (!isMobile.value && props.section) nextTick(() => scrollToSection(props.section!))
   if (sectionOnly.value) nextTick(scrollPastTopButton)
   scheduleLayout()
@@ -1679,6 +1696,11 @@ const titleFor = (f: Finding) =>
             </CdxButton>
           </div>
         </div>
+      </aside>
+
+      <!-- Desktop margin (the `margin` slot), in the sidebar's column -->
+      <aside v-else-if="hasMargin && !loadingEditor" class="ve-margin">
+        <slot name="margin" :surface="surfaceRef" />
       </aside>
     </div>
 
@@ -2143,7 +2165,8 @@ const titleFor = (f: Finding) =>
 
 /* ── Desktop sidebar ── */
 /* The sidebar sits outside the article column (which keeps its reading width). */
-.ve-sidebar {
+.ve-sidebar,
+.ve-margin {
   position: absolute;
   top: 0;
   bottom: 0;

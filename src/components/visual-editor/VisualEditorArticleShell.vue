@@ -24,6 +24,8 @@ const props = withDefaults(
     prefetchSuggestionCount?: number | null
     /** Suggestion types the editor opens on (see `VeEditor` `focusTypes`). */
     focusSuggestionTypes?: readonly string[] | null
+    /** `false`: no Suggestion Mode or Edit Check in the editor (see `VeEditor` `suggestionsEnabled`). */
+    suggestions?: boolean
     lang?: string
     dir?: 'ltr' | 'rtl'
     theme?: Theme
@@ -35,6 +37,7 @@ const props = withDefaults(
     readRoute: undefined,
     prefetchSuggestionCount: null,
     focusSuggestionTypes: null,
+    suggestions: true,
     lang: undefined,
     dir: undefined,
     theme: undefined,
@@ -144,11 +147,16 @@ defineExpose({ exitEditForNavigation, onEditClick, onReadClick })
         :page="page"
         :section="editSection"
         :focus-types="focusSuggestionTypes"
+        :suggestions-enabled="suggestions"
         @exit="handleEditorExit"
         @published="handlePublished"
         @sidebar="(open) => (sidebarOpen = open)"
         @detected="(n) => (detectedCount = n)"
-      />
+      >
+        <template v-if="$slots.margin" #margin="slotProps">
+          <slot name="margin" v-bind="slotProps" />
+        </template>
+      </VeEditor>
       <p v-else-if="editorOnly" class="ve-page__loading">Opening editor…</p>
       <ArticleRenderer
         v-else

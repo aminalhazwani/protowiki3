@@ -134,6 +134,11 @@ interface Props {
   startInEditMode?: boolean
   /** With **`editable`**: the editor opens on the first detected suggestion of these types. */
   focusSuggestionTypes?: readonly string[] | null
+  /**
+   * With **`editable`**: **`false`** turns Suggestion Mode and Edit Check off in the
+   * editor (and skips the suggestion-count prefetch). Default **`true`**.
+   */
+  suggestions?: boolean
   editRoute?: string
   readRoute?: string
   wikiLinkRoute?: string
@@ -156,6 +161,7 @@ const props = withDefaults(defineProps<Props>(), {
   editable: false,
   startInEditMode: false,
   focusSuggestionTypes: null,
+  suggestions: true,
   editRoute: undefined,
   readRoute: undefined,
   wikiLinkRoute: undefined,
@@ -248,7 +254,7 @@ function isAbortError(err: unknown): boolean {
 }
 
 async function refreshPrefetchSuggestionCount() {
-  if (!effectiveEditable.value || !liveHtml.value || !vePage.value) {
+  if (!effectiveEditable.value || !props.suggestions || !liveHtml.value || !vePage.value) {
     prefetchSuggestionCount.value = null
     return
   }
@@ -449,10 +455,15 @@ function onEditNavigate() {
         :read-route="props.readRoute"
         :prefetch-suggestion-count="prefetchSuggestionCount"
         :focus-suggestion-types="props.focusSuggestionTypes"
+        :suggestions="props.suggestions"
         :lang="resolvedLang"
         :dir="props.dir"
         :theme="props.theme"
-      />
+      >
+        <template v-if="$slots['editor-margin']" #margin="slotProps">
+          <slot name="editor-margin" v-bind="slotProps" />
+        </template>
+      </VisualEditorArticleShell>
     </ArticleWrapper>
   </VisualEditorPageLayout>
   <ArticleWrapper
