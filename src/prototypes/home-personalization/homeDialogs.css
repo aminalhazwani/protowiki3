@@ -1,10 +1,10 @@
 /*
  * The Home's settings dialogs (Personalize Home, Select types of edits): Codex's
- * fixed height, capped at 48rem on Vector — as production's interest selector
- * dialog. Unscoped: CdxDialog is teleported, so a scoped selector can't reach
- * its root.
- * `.skin-vector-2022 .ext-growthExperiments-interest-selector-dialog`
+ * fixed height, capped at `--size-3200` (32rem) on Vector, and never taller than
+ * the window. Production's interest selector dialog caps at 48rem
+ * (`.skin-vector-2022 .ext-growthExperiments-interest-selector-dialog`).
+ * Unscoped: CdxDialog is teleported, so a scoped selector can't reach its root.
  */
 [data-skin='desktop'] .home-settings-dialog.cdx-dialog--fixed-height {
-  height: min(48rem, calc(100vh - 2rem));
+  height: min(var(--size-3200), calc(100vh - 2rem));
 }
