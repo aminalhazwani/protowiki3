@@ -9,17 +9,30 @@
  * button's. Codex's own MenuButton, rebuilt from its parts with that placement
  * (and its classes, so Codex's menu-button CSS still applies).
  */
-import { ref, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { CdxButton, CdxIcon, CdxMenu, useFloatingMenu } from '@wikimedia/codex'
 import type { MenuButtonItemData, MenuItemValue } from '@wikimedia/codex'
 import { cdxIconEllipsis } from '@wikimedia/codex-icons'
 
-defineProps<{
+const props = defineProps<{
   menu: {
     items: readonly MenuButtonItemData[]
     footer: MenuButtonItemData
   }
 }>()
+
+/* An empty SVG: the footer takes an icon's space and draws nothing. */
+const BLANK_ICON = '<g></g>'
+
+/*
+ * When the items have icons, the footer gets a blank one, so its label lines up
+ * with theirs. A menu without icons (Mentor's) keeps its footer as it is.
+ */
+const footer = computed<MenuButtonItemData>(() => {
+  const { items, footer: base } = props.menu
+  if (base.icon || !items.some((item) => item.icon)) return base
+  return { ...base, icon: BLANK_ICON }
+})
 
 const emit = defineEmits<{ select: [value: MenuItemValue] }>()
 
@@ -91,7 +104,7 @@ function onClick(): void {
         v-model:expanded="expanded"
         class="cdx-menu-button__menu"
         :menu-items="[...menu.items]"
-        :footer="menu.footer"
+        :footer="footer"
         role="menu"
         :aria-labelledby="buttonId"
       />
