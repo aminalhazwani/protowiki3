@@ -2,7 +2,7 @@
 /**
  * "Personalize Home": which signals the Home's suggestions draw on — the
  * reader's interests (articles they pick) and their recent contributions.
- * Changes are a draft until Save; Cancel, ✕ and Escape drop them.
+ * Changes are a draft until Done; Cancel, ✕ and Escape drop them.
  *
  * Figma: T419358 Home, node 2420:87075.
  */
@@ -13,6 +13,7 @@ import { cdxIconClose } from '@wikimedia/codex-icons'
 
 import { useConfig } from '@/composables/useConfig'
 import { wikimediaApiFetchHeaders, wikiHostFromLang } from '@/config'
+import { globalSkin } from '@/theme'
 import { MAX_INTERESTS, usePersonalization } from './usePersonalization'
 
 import './homeDialogs.css'
@@ -21,6 +22,9 @@ const open = defineModel<boolean>('open', { default: false })
 
 const { settings, save } = usePersonalization()
 const { lang, displayName } = useConfig()
+
+/* Minerva stacks the actions full width; Vector keeps Codex's side-by-side footer. */
+const isStacked = computed(() => globalSkin.value === 'mobile')
 
 const SUGGESTIONS_HELP_URL = 'https://www.mediawiki.org/wiki/Home/Recommendations'
 const contributionsUrl = computed(
@@ -114,9 +118,9 @@ function onSave(): void {
     class="personalization-dialog home-settings-dialog"
     title="Personalize Home"
     fixed-height
-    stacked-actions
+    :stacked-actions="isStacked"
     use-close-button
-    :primary-action="{ label: 'Save', actionType: 'progressive' }"
+    :primary-action="{ label: 'Done', actionType: 'progressive' }"
     :default-action="{ label: 'Cancel' }"
     @primary="onSave"
     @default="open = false"
