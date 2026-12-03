@@ -15,6 +15,7 @@ import HomePageHeader from './HomePageHeader.vue'
 import HomeReviewChanges from './HomeReviewChanges.vue'
 import HomeSectionFrame from './HomeSectionFrame.vue'
 import HomeSuggestedEdits from './HomeSuggestedEdits.vue'
+import EditTypesDialog from './EditTypesDialog.vue'
 import PersonalizationDialog from './PersonalizationDialog.vue'
 import { DAILY_READS_MENU, REVIEW_CHANGES_MENU, SUGGESTED_EDITS_MENU } from './homeModuleMenus'
 import { MENTOR_CONTENT } from './mentorContent'
@@ -51,11 +52,13 @@ const mentorMenu = computed(() => ({
   footer: { value: 'about', label: 'About mentors' },
 }))
 
-/* Every module's "Personalization" item opens the same dialog. */
+/* Every module's "Personalization" item opens the same dialog; Suggested edits' "Types of edits" its own. */
 const isPersonalizationOpen = ref(false)
+const isEditTypesOpen = ref(false)
 
 function onModuleMenuSelect(value: string | number): void {
   if (value === 'personalization') isPersonalizationOpen.value = true
+  if (value === 'edit-types') isEditTypesOpen.value = true
 }
 
 function onMentorMenuSelect(value: string | number): void {
@@ -118,6 +121,7 @@ function onMentorMenuSelect(value: string | number): void {
     </SpecialPageWrapper>
 
     <PersonalizationDialog v-model:open="isPersonalizationOpen" />
+    <EditTypesDialog v-model:open="isEditTypesOpen" />
   </ChromeWrapper>
 </template>
 

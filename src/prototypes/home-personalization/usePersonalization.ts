@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 /* Its own key, so this prototype's settings don't leak into other prototypes'. */
 const STORAGE_KEY = 'protowiki-home-personalization-settings-v1'
@@ -60,13 +60,18 @@ function load(): PersonalizationSettings {
   }
 }
 
-// Module-level: the Home and the modules' own pages read the same settings.
-const settings = ref<PersonalizationSettings | null>(null)
+// Module-level, loaded once: the Home, the modules' own pages and their menus read the same settings.
+const settings = ref<PersonalizationSettings>(load())
+
+/** Whether Home is personalized at all: interests (with at least one picked) or contributions. */
+export const isPersonalizationOn = computed(
+  () =>
+    (settings.value.interestsEnabled && settings.value.interests.length > 0) ||
+    settings.value.contributionsEnabled,
+)
 
 /** What the reader chose in "Personalize Home": their interests and recent activity. */
 export function usePersonalization() {
-  settings.value ??= load()
-
   function save(next: PersonalizationSettings): void {
     settings.value = normalize(next)
     try {

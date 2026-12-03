@@ -20,6 +20,7 @@ import HomeModuleMenu from '../HomeModuleMenu.vue'
 import HomeReviewChanges from '../HomeReviewChanges.vue'
 import HomeSubpageHeader from '../HomeSubpageHeader.vue'
 import HomeSuggestedEdits from '../HomeSuggestedEdits.vue'
+import EditTypesDialog from '../EditTypesDialog.vue'
 import PersonalizationDialog from '../PersonalizationDialog.vue'
 import { REVIEW_CHANGES_MENU, SUGGESTED_EDITS_MENU } from '../homeModuleMenus'
 import { HOME_PATH } from '../homeRoutes'
@@ -79,11 +80,13 @@ watch(
   { immediate: true },
 )
 
-/* The module's "Personalization" item opens the same dialog as on the Home. */
+/* The module's "Personalization" and "Types of edits" items open the same dialogs as on the Home. */
 const isPersonalizationOpen = ref(false)
+const isEditTypesOpen = ref(false)
 
 function onModuleMenuSelect(value: string | number): void {
   if (value === 'personalization') isPersonalizationOpen.value = true
+  if (value === 'edit-types') isEditTypesOpen.value = true
 }
 
 // PROTOWIKI+ Router: no `scrollBehavior`, so a new page keeps the old scroll position.
@@ -106,6 +109,7 @@ watch(moduleId, () => window.scrollTo(0, 0), { immediate: true })
     </SpecialPageWrapper>
 
     <PersonalizationDialog v-model:open="isPersonalizationOpen" />
+    <EditTypesDialog v-model:open="isEditTypesOpen" />
   </ChromeWrapper>
 </template>
 

@@ -15,12 +15,14 @@ import { useConfig } from '@/composables/useConfig'
 import { wikimediaApiFetchHeaders, wikiHostFromLang } from '@/config'
 import { MAX_INTERESTS, usePersonalization } from './usePersonalization'
 
+import './homeDialogs.css'
+
 const open = defineModel<boolean>('open', { default: false })
 
 const { settings, save } = usePersonalization()
 const { lang, displayName } = useConfig()
 
-const SUGGESTIONS_HELP_URL = 'https://www.mediawiki.org/wiki/Help:Growth/Tools/Suggested_edits'
+const SUGGESTIONS_HELP_URL = 'https://www.mediawiki.org/wiki/Home/Recommendations'
 const contributionsUrl = computed(
   () =>
     `https://${wikiHostFromLang(lang.value)}/wiki/Special:Contributions/${encodeURIComponent(displayName.value)}`,
@@ -109,7 +111,7 @@ function onSave(): void {
 <template>
   <CdxDialog
     v-model:open="open"
-    class="personalization-dialog"
+    class="personalization-dialog home-settings-dialog"
     title="Personalize Home"
     fixed-height
     stacked-actions
@@ -145,7 +147,13 @@ function onSave(): void {
 
     <div class="personalization-dialog__settings">
       <div class="personalization-dialog__setting">
-        <CdxToggleSwitch v-model="interestsEnabled" align-switch>Interests</CdxToggleSwitch>
+        <CdxToggleSwitch
+          v-model="interestsEnabled"
+          class="personalization-dialog__interests-switch"
+          align-switch
+        >
+          Interests
+        </CdxToggleSwitch>
         <div class="personalization-dialog__interests">
           <CdxMultiselectLookup
             v-model:input-chips="interestChips"
@@ -197,13 +205,17 @@ function onSave(): void {
   gap: var(--spacing-100);
 }
 
+/* CODEX+ CdxToggleSwitch: its 6px bottom margin; the lookup follows right under it. */
+.personalization-dialog__interests-switch {
+  margin-bottom: 0;
+}
+
 /*
  * The lookup sits under the Interests label, in the label's column — clear of
  * the switch (its 48px track and Codex's 16px gap before it).
  */
 .personalization-dialog__interests {
   padding-inline-end: calc(var(--size-300) + var(--spacing-100));
-  padding-top: var(--spacing-25);
 }
 
 .personalization-dialog__count {
