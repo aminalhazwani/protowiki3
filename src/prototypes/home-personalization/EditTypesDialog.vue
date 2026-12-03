@@ -6,9 +6,10 @@
  *
  * Figma: T419358 Home, node 2359:69533.
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { CdxCheckbox, CdxDialog, CdxField } from '@wikimedia/codex'
 
+import { globalSkin } from '@/theme'
 import { EDIT_TYPE_GROUPS, useEditTypes } from './useEditTypes'
 
 import './homeDialogs.css'
@@ -16,6 +17,9 @@ import './homeDialogs.css'
 const open = defineModel<boolean>('open', { default: false })
 
 const { selected, save } = useEditTypes()
+
+/* Minerva stacks the actions full width; Vector keeps Codex's side-by-side footer. */
+const isStacked = computed(() => globalSkin.value === 'mobile')
 
 /* The draft: a copy of the saved selection, taken each time the dialog opens. */
 const draft = ref<string[]>([])
@@ -40,7 +44,7 @@ function onDone(): void {
     class="home-settings-dialog"
     title="Select types of edits"
     fixed-height
-    stacked-actions
+    :stacked-actions="isStacked"
     use-close-button
     :primary-action="{ label: 'Done', actionType: 'progressive' }"
     :default-action="{ label: 'Cancel' }"
