@@ -1,0 +1,11 @@
+<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!--
+  Outline bookmark list: Codex's filled `cdxIconBookmarkList` with the front
+  page hollowed out 2px inside every edge (sharp joins, like an inside stroke).
+  The back page is Codex's path, unchanged, so the two line up exactly.
+-->
+<g id="Icon">
+<path id="front" fill-rule="evenodd" clip-rule="evenodd" d="M14 20h-1.5L8 16l-4.5 4H2V4h12zM4 6v10.8796l4-3.5555 4 3.5555V6z" fill="#202122"/>
+<path id="back" d="M18 14h-2V2H7V0h11z" fill="#202122"/>
+</g>
+</svg>

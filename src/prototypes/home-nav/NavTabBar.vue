@@ -11,9 +11,9 @@
  * Icons are `--color-icon-notice`, the selected one `--color-base`. Selected
  * tabs fill in: Home with the design's full house, Saved with Codex's
  * bookmark list. Unselected Saved is the design's empty "saved pages" icon,
- * drawn from Codex's bookmark list (`./savedPagesIcon`) so the swap doesn't
- * shift. The full house is a Figma SVG (`./assets`), painted in the current
- * colour through a CSS mask, since Codex has none.
+ * drawn from Codex's bookmark list so the swap doesn't shift. Both custom
+ * icons are SVGs in `./assets`, painted in the current colour through a CSS
+ * mask, since Codex has neither.
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -29,15 +29,17 @@ import MobileSearchOverlay from '@/components/search/MobileSearchOverlay.vue'
 import { useConfig } from '@/composables/useConfig'
 
 import fullHouseSvg from './assets/full-house.svg'
+import savedPagesOutlineSvg from './assets/saved-pages-outline.svg'
 import { HOME_NAV_HOME_PATH, HOME_NAV_SAVED_PATH } from './navVariants'
-import { savedPagesOutlineIcon } from './savedPagesIcon'
 import { useHideOnScroll } from './useHideOnScroll'
 
-/** A Figma SVG at its own size (`width` × `height`), centred in the 20px icon box. */
+/** An SVG at its own size (`width` × `height`), centred in the 20px icon box. */
 interface CustomIcon {
   src: string
   width: number
   height: number
+  /** Mirror in right-to-left text, as Codex's `shouldFlip`. */
+  flip?: boolean
 }
 
 interface TabItem {
@@ -49,10 +51,12 @@ interface TabItem {
 }
 
 const FULL_HOUSE: CustomIcon = { src: fullHouseSvg, width: 20, height: 20 }
+/* Flips like the Codex bookmark list it swaps with. */
+const SAVED_PAGES_OUTLINE: CustomIcon = { src: savedPagesOutlineSvg, width: 20, height: 20, flip: true }
 
 const TABS: TabItem[] = [
   { id: 'home', label: 'Home', icon: cdxIconHome, selectedIcon: FULL_HOUSE },
-  { id: 'saved', label: 'Saved', icon: savedPagesOutlineIcon, selectedIcon: cdxIconBookmarkList },
+  { id: 'saved', label: 'Saved', icon: SAVED_PAGES_OUTLINE, selectedIcon: cdxIconBookmarkList },
   { id: 'search', label: 'Search', icon: cdxIconSearch },
 ]
 
@@ -176,6 +180,7 @@ function onClick(item: TabItem): void {
         >
           <span
             class="nav-tab-bar__custom-icon-shape"
+            :class="{ 'nav-tab-bar__custom-icon-shape--flip': (iconFor(item) as CustomIcon).flip }"
             :style="{
               width: `${(iconFor(item) as CustomIcon).width}px`,
               height: `${(iconFor(item) as CustomIcon).height}px`,
@@ -303,5 +308,9 @@ function onClick(item: TabItem): void {
   flex-shrink: 0;
   background-color: currentColor;
   mask: var(--nav-tab-bar-icon) center / 100% 100% no-repeat;
+}
+
+.nav-tab-bar__custom-icon-shape--flip:dir(rtl) {
+  transform: scaleX(-1);
 }
 </style>
