@@ -1,5 +1,5 @@
 /*
- * The Home's settings dialogs (Personalize Home, Select types of edits): Codex's
+ * The Home's settings dialogs (Home personalization, Select types of edits): Codex's
  * fixed height, capped at `--size-3200` (32rem) on Vector, and never taller than
  * the window. Production's interest selector dialog caps at 48rem
  * (`.skin-vector-2022 .ext-growthExperiments-interest-selector-dialog`).

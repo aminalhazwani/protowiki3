@@ -70,7 +70,7 @@ export const isPersonalizationOn = computed(
     settings.value.contributionsEnabled,
 )
 
-/** What the reader chose in "Personalize Home": their interests and recent activity. */
+/** What the reader chose in "Home personalization": their interests and recent activity. */
 export function usePersonalization() {
   function save(next: PersonalizationSettings): void {
     settings.value = normalize(next)

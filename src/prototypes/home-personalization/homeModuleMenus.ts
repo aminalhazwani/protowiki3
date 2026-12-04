@@ -16,7 +16,7 @@ import { isPersonalizationOn } from './usePersonalization'
  */
 const PERSONALIZATION_ITEM = {
   value: 'personalization',
-  label: 'Personalization',
+  label: 'Home personalization',
   icon: cdxIconConfigure,
   get description(): string {
     return isPersonalizationOn.value ? 'On' : 'Off'

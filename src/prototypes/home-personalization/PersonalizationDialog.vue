@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * "Personalize Home": which signals the Home's suggestions draw on — the
+ * "Home personalization": which signals the Home's suggestions draw on — the
  * reader's interests (articles they pick) and their recent contributions.
  * Changes are a draft until Done; Cancel, ✕ and Escape drop them.
  *
@@ -116,7 +116,7 @@ function onSave(): void {
   <CdxDialog
     v-model:open="open"
     class="personalization-dialog home-settings-dialog"
-    title="Personalize Home"
+    title="Home personalization"
     fixed-height
     :stacked-actions="isStacked"
     use-close-button
@@ -131,7 +131,7 @@ function onSave(): void {
     -->
     <template #header>
       <div class="cdx-dialog__header__title-group">
-        <h2 class="cdx-dialog__header__title">Personalize Home</h2>
+        <h2 class="cdx-dialog__header__title">Home personalization</h2>
         <p class="cdx-dialog__header__subtitle">
           Home can
           <a :href="SUGGESTIONS_HELP_URL" target="_blank" rel="noopener">find suggestions</a>
@@ -164,6 +164,7 @@ function onSave(): void {
             v-model:selected="interestValues"
             v-model:input-value="searchValue"
             :menu-items="menuItems"
+            :class="{ 'personalization-dialog__lookup--empty': interestChips.length === 0 }"
             :disabled="!interestsEnabled"
             separate-input
             placeholder="Search articles"
@@ -220,6 +221,19 @@ function onSave(): void {
  */
 .personalization-dialog__interests {
   padding-inline-end: calc(var(--size-300) + var(--spacing-100));
+}
+
+/*
+ * CODEX+ CdxMultiselectLookup: with `separate-input`, the chips' box shows even
+ * when there are none. With no interests, it's hidden and the input takes back
+ * the top corners it gives the box.
+ */
+.personalization-dialog__lookup--empty :deep(.cdx-chip-input__chips) {
+  display: none;
+}
+
+.personalization-dialog__lookup--empty :deep(.cdx-chip-input__separate-input) {
+  border-radius: var(--border-radius-base);
 }
 
 .personalization-dialog__count {
