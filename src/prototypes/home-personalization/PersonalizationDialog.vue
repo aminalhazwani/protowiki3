@@ -171,9 +171,6 @@ function onSave(): void {
             aria-label="Interests"
             @input="onSearchInput"
           />
-          <p class="personalization-dialog__count" aria-live="polite">
-            {{ interestValues.length }}/{{ MAX_INTERESTS }}
-          </p>
         </div>
       </div>
 
@@ -234,13 +231,5 @@ function onSave(): void {
 
 .personalization-dialog__lookup--empty :deep(.cdx-chip-input__separate-input) {
   border-radius: var(--border-radius-base);
-}
-
-.personalization-dialog__count {
-  margin: var(--spacing-25) 0 0;
-  color: var(--color-subtle);
-  font-size: var(--font-size-medium);
-  line-height: var(--line-height-small);
-  text-align: right;
 }
 </style>
