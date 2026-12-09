@@ -17,6 +17,7 @@ import HomeSectionFrame from './HomeSectionFrame.vue'
 import HomeSuggestedEdits from './HomeSuggestedEdits.vue'
 import EditTypesDialog from './EditTypesDialog.vue'
 import PersonalizationDialog from './PersonalizationDialog.vue'
+import { useDemoEditedPages } from './useDemoEditedPages'
 import { DAILY_READS_MENU, REVIEW_CHANGES_MENU, SUGGESTED_EDITS_MENU } from './homeModuleMenus'
 import { MENTOR_CONTENT } from './mentorContent'
 import { useHomeMentor } from './useHomeMentor'
@@ -32,6 +33,7 @@ definePage({
 })
 
 const { pageTitle, user } = useConfig()
+useDemoEditedPages()
 
 /* Desktop: 60/40, main column then side column. Mobile: one column. */
 const isSplit = computed(() => globalSkin.value === 'desktop')

@@ -22,6 +22,7 @@ import HomeSubpageHeader from '../HomeSubpageHeader.vue'
 import HomeSuggestedEdits from '../HomeSuggestedEdits.vue'
 import EditTypesDialog from '../EditTypesDialog.vue'
 import PersonalizationDialog from '../PersonalizationDialog.vue'
+import { useDemoEditedPages } from '../useDemoEditedPages'
 import { REVIEW_CHANGES_MENU, SUGGESTED_EDITS_MENU } from '../homeModuleMenus'
 import { HOME_PATH } from '../homeRoutes'
 
@@ -57,6 +58,7 @@ const MODULE_PAGES: Record<string, ModulePage> = {
 const route = useRoute()
 const router = useRouter()
 const { user } = useConfig()
+useDemoEditedPages()
 
 const moduleId = computed(() => {
   const param = (route.params as { module?: string | string[] }).module

@@ -1,8 +1,5 @@
 import { computed, ref } from 'vue'
 
-/* Its own key, so this prototype's settings don't leak into other prototypes'. */
-const STORAGE_KEY = 'protowiki-home-personalization-settings-v1'
-
 /** The most interests a reader can pick. */
 export const MAX_INTERESTS = 10
 
@@ -50,18 +47,12 @@ function normalize(value: unknown): PersonalizationSettings {
   }
 }
 
-function load(): PersonalizationSettings {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    return raw ? normalize(JSON.parse(raw)) : normalize(null)
-  } catch {
-    // Unavailable storage or corrupt JSON — start from defaults.
-    return normalize(null)
-  }
-}
-
-// Module-level, loaded once: the Home, the modules' own pages and their menus read the same settings.
-const settings = ref<PersonalizationSettings>(load())
+/*
+ * Module-level: the Home, the modules' own pages and their menus read the same
+ * settings. Not stored: every page load starts from the defaults, so everyone
+ * opening the prototype sees the same interests.
+ */
+const settings = ref<PersonalizationSettings>(normalize(null))
 
 /** Whether Home is personalized at all: interests (with at least one picked) or contributions. */
 export const isPersonalizationOn = computed(
@@ -74,11 +65,6 @@ export const isPersonalizationOn = computed(
 export function usePersonalization() {
   function save(next: PersonalizationSettings): void {
     settings.value = normalize(next)
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings.value))
-    } catch {
-      // Quota or private mode — the in-memory settings still work for this visit.
-    }
   }
 
   return { settings, save }
