@@ -23,9 +23,8 @@ import { useHomeMentor } from './useHomeMentor'
 
 definePage({
   meta: {
-    title: 'T444007 Personalize Suggested Edits using recent edits, with user opt-out',
-    description:
-      "As a newer contributor, I want Suggested Edits to recommend articles similar to my interests and the articles I've recently edited, so that I can quickly find more tasks I care about. I also want a clear way to turn off suggestions based on my past edits, so that I stay in control of what I'm shown.",
+    title: 'T444007',
+    description: 'Personalize Suggested Edits using recent edits, with user opt-out',
     platform: 'web',
   },
 })
