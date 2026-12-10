@@ -1,0 +1,1 @@
+import{O as r}from"./index-D4lHwTv0.js";async function c(n,t={}){var a;const i=t.host??"en.wikipedia.org";try{const e=await fetch(`https://${i}/api/rest_v1/page/summary/${encodeURIComponent(n)}`,{signal:t.signal,headers:r("activity-thumbnail")});return e.ok?((a=(await e.json()).thumbnail)==null?void 0:a.source)??null:null}catch{return null}}export{c as f};

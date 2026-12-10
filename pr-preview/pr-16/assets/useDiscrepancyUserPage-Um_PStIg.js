@@ -1,0 +1,1 @@
+import{u as o,q as s,H as u}from"./index-D4lHwTv0.js";import{r as t}from"./ChromeWrapper-Ckey1K3L.js";const a="/discrepancy/home";function i(){const e=o(),r=s();t({userPage(){r.push({path:a,query:u(e.query)})}})}export{a as H,i as u};
