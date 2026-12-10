@@ -20,6 +20,7 @@ import UserSettingsPanel from '@/components/settings/UserSettingsPanel.vue'
 import { useChromeSearchHandlers } from '@/composables/useChromeSearch'
 import { useConfig } from '@/composables/useConfig'
 import { useWordmarkMainPageLink } from '@/composables/useWordmarkMainPageLink'
+import { accountActions } from './accountActions'
 import { DEFAULT_CHROME_NAV_TOOLS, type ChromeNavTool } from './headerNavTools'
 import { globalTheme } from '@/theme'
 import type { Theme } from '@/theme'
@@ -95,6 +96,11 @@ function onSearchFocusOut(event: FocusEvent): void {
 }
 const trimmedUsername = computed(() => (props.username ?? '').trim())
 const showChromeUsernameLink = computed(() => trimmedUsername.value.length > 0)
+
+/** The username opens the prototype's user page when it registered one; inert otherwise. */
+function onUsernameClick(): void {
+  accountActions.value?.userPage?.()
+}
 const isLoggedOut = computed(() => user.value === 'logged-out')
 
 const desktopWordmarkSrc = computed(() => props.wordmarkSrc ?? WIKIPEDIA_WORDMARK_EN)
@@ -252,7 +258,7 @@ function goToSavedPages(): void {
             v-else-if="showChromeUsernameLink"
             class="vector-chrome-header__text-link vector-chrome-header__username-display"
             href="#"
-            @click.prevent
+            @click.prevent="onUsernameClick"
           >
             {{ trimmedUsername }}
           </a>

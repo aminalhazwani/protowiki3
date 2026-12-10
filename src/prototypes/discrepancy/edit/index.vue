@@ -12,7 +12,12 @@ import { SAVED_PAGES_TEMPLATE_PATH } from '@/composables/webTemplatePaths'
 import { suggestionSettings } from '@/components/visual-editor/settings'
 import { globalSkin } from '@/theme'
 
+import { useDiscrepancyUserPage } from '../useDiscrepancyUserPage'
+
 const PROTOTYPE_PATH = '/discrepancy'
+
+// The header's username opens this prototype's Home.
+useDiscrepancyUserPage()
 
 const { titleFromQuery, setWikiPageTitle } = useWikiPageTitleQuery()
 
