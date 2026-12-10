@@ -44,7 +44,7 @@ function onClick(event: MouseEvent): void {
     @click="onClick"
   >
     <template #description>
-      In <b>{{ discrepancy.article }}</b>, {{ discrepancy.placeA }} says {{ discrepancy.valueA }},
+      In <b class="home-todays-discrepancy__article">{{ discrepancy.article }}</b>, {{ discrepancy.placeA }} says {{ discrepancy.valueA }},
       but {{ discrepancy.placeB }} says {{ discrepancy.valueB }}. Which is right?
     </template>
   </CdxCard>
@@ -55,5 +55,10 @@ function onClick(event: MouseEvent): void {
 .home-todays-discrepancy :deep(.cdx-card__text__description) {
   margin-top: 0;
   color: var(--color-base);
+}
+
+/* The article reads as where the card leads (the whole card is the link). */
+.home-todays-discrepancy__article {
+  color: var(--color-progressive);
 }
 </style>
