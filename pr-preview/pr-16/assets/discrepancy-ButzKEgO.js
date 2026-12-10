@@ -1,0 +1,1 @@
+const c={article:"George V station",placeA:'the "History" section',valueA:"13 August 1900",inA:void 0,placeB:"the infobox",valueB:"1 August 1900",inB:".infobox",sourcesSection:"References"},s="/discrepancy",a="discrepancy",o=e=>e.charAt(0).toUpperCase()+e.slice(1);export{s as D,a,o as c,c as d};
