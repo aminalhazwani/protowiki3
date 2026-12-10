@@ -96,7 +96,7 @@ function scrollToSection(root: HTMLElement) {
   root.querySelector(`[id="${CSS.escape(id)}"]`)?.scrollIntoView()
 }
 
-// ── Main Page: "Today's discrepancy" box ─────────────────────────────────────
+// ── Main Page: "Today's quest" box ─────────────────────────────────────
 
 /** Empty element placed just above "In the news"; the section is teleported into it. */
 const discrepancySlot = ref<HTMLElement | null>(null)
@@ -386,7 +386,7 @@ function onParserReady(root: HTMLElement) {
 
       <!-- Mirrors the Main Page's own section markup: `h2.mp-h2` + `div.mp-contains-float`. -->
       <Teleport v-if="discrepancySlot" :to="discrepancySlot">
-        <h2 id="mp-discrepancy-h2" class="mp-h2">Today's discrepancy</h2>
+        <h2 id="mp-discrepancy-h2" class="mp-h2">Today's quest</h2>
         <div id="mp-discrepancy" class="mp-contains-float">
           <p>
             In

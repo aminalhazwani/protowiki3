@@ -1,5 +1,5 @@
 /**
- * Today's discrepancy, shared by the Main Page box, the article's check card and
+ * Today's quest, shared by the Main Page box, the article's check card and
  * the Home module. Swap these to feature another article; the rest of the copy
  * stays the same. Write each place as a whole lowercase phrase ("the infobox"),
  * and put values that are words or names in quotes ('"Nikolai"').

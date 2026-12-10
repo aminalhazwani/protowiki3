@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * "Today's discrepancy" on Home: one card for the featured article. The whole card
+ * "Today's quest" on Home: one card for the featured article. The whole card
  * opens the article with the two details highlighted and the check card showing.
  * Values come from `../discrepancy.ts`, shared with the Main Page box.
  */

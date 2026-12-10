@@ -66,7 +66,7 @@ function onMentorMenuSelect(value: string | number): void {
 
       <div class="home-columns" :class="{ 'home-columns--split': isSplit }">
         <div class="home-modules home-modules--main">
-          <HomeSectionFrame id="todays-discrepancy" title="Today's discrepancy">
+          <HomeSectionFrame id="todays-discrepancy" title="Today's quest">
             <HomeTodaysDiscrepancy />
           </HomeSectionFrame>
 
