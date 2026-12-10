@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { cdxIconHeart } from '@wikimedia/codex-icons'
 
 import ChromeWrapper from '@/components/chrome/ChromeWrapper.vue'
 import SpecialPageWrapper from '@/components/SpecialPageWrapper.vue'
@@ -24,11 +23,10 @@ import { useHomeMentor } from './useHomeMentor'
 
 definePage({
   meta: {
-    title: 'Home personalization',
+    title: 'T444007 Personalize Suggested Edits using recent edits, with user opt-out',
     description:
-      'Exploration on how to signal that home can be personalized based on interests and recent activity (eg. contributions, saved pages, watchlist).',
+      "As a newer contributor, I want Suggested Edits to recommend articles similar to my interests and the articles I've recently edited, so that I can quickly find more tasks I care about. I also want a clear way to turn off suggestions based on my past edits, so that I stay in control of what I'm shown.",
     platform: 'web',
-    icon: cdxIconHeart,
   },
 })
 

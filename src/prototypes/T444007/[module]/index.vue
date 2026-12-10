@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A Home module on its own page — `/home-personalization/<module>`, where Minerva's
+ * A Home module on its own page — `/T444007/<module>`, where Minerva's
  * "Show more" leads. The module's bar (back to the Home, its title, its "…"
  * menu) takes the wiki header's place, with no footer, and every card follows
  * as a feed of divider rows. Any other path, or a module the Mock user doesn't
