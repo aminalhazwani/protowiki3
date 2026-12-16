@@ -6,7 +6,9 @@
  * columns end close to even.
  *
  * Cards keep their image's own shape (Codex crops a top thumbnail to 16:9), so
- * the columns get Pinterest's staggered rhythm. Articles and suggested edits
+ * the columns get Pinterest's staggered rhythm. Commons images are the
+ * exception: full bleed, their text over the picture's foot on the image's own
+ * colour (`imageColor.ts`, after Wikipedia's Share card). Articles and suggested edits
  * open in the prototype; items from other projects open on their wiki, in a new
  * tab.
  *
@@ -16,7 +18,7 @@
  * article to the reading list, or hide the card (it leaves a "Hidden · Undo"
  * stub in its place, so the board doesn't reshuffle).
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   CdxButton,
   CdxCard,
@@ -54,6 +56,7 @@ import { VISUAL_EDITOR_TEMPLATE_PATH } from '@/composables/webTemplatePaths'
 import { useWikiPrototypeNavigation } from '@/composables/useWikiPrototypeNavigation'
 
 import { ARTICLE_PATH } from './homeRoutes'
+import { cachedImageColor, imageColor, type ImageColor } from './imageColor'
 import type { TopicItem, TopicItemKind } from './topicFeed'
 
 const props = defineProps<{
@@ -102,6 +105,34 @@ function clampStyle(item: TopicItem): Record<string, string> {
     '--topic-card-description-lines': String(rules.descriptionLines),
     ...(image ? { '--topic-card-ratio': `${image.width} / ${image.height}` } : {}),
   }
+}
+
+/* ── Commons images: full bleed, text over the picture ─────────────────── */
+
+/*
+ * The overlay takes the image's colour, as Wikipedia's Share card does (see
+ * `imageColor.ts`). Until it's known the overlay is a neutral Codex background,
+ * so the card's size never changes and the colour fades in.
+ */
+const imageColors = ref(new Map<string, ImageColor | null>())
+
+watch(
+  () => props.items,
+  (items) => {
+    for (const item of items) {
+      const url = item.kind === 'image' ? item.image?.url : undefined
+      if (!url || imageColors.value.has(url)) continue
+      const known = cachedImageColor(url)
+      if (known !== undefined) imageColors.value.set(url, known)
+      else imageColor(url).then((color) => imageColors.value.set(url, color))
+    }
+  },
+  { immediate: true },
+)
+
+function overlayStyle(item: TopicItem): Record<string, string> {
+  const color = item.kind === 'image' && item.image ? imageColors.value.get(item.image.url) : null
+  return color ? { '--topic-image-overlay': color.background, '--topic-image-text': color.text } : {}
 }
 
 type SourceKind = Exclude<TopicItemKind, 'edit' | 'change' | 'discussion'>
@@ -202,10 +233,30 @@ function lines(text: string | undefined, charWidth: number): number {
   return Math.ceil((text.length * charWidth) / Math.max(textWidth, 60))
 }
 
+/**
+ * A Commons card: the image's own shape, unless its text (with the fade above
+ * it, and a strip of clear picture above that) needs more height.
+ */
+function imageEstimate(item: TopicItem): number {
+  const rules = PRESENTATION[item.kind]
+  const shown = picture(item)!
+  const overlay =
+    48 + // --spacing-300, the fade
+    Math.min(lines(item.title, 8.5), rules.titleLines) * 22 +
+    Math.min(lines(item.description, 7.5), rules.descriptionLines) * 22 +
+    (item.description ? 4 : 0) +
+    8 +
+    22 +
+    12
+  // The border is inside the image's shape, but adds to the text's height.
+  return Math.max((columnWidth.value * shown.height) / shown.width, 2 + 64 + overlay)
+}
+
 /** A card's height, near enough to pick the shortest column without measuring. */
 function estimate(item: TopicItem): number {
   const rules = PRESENTATION[item.kind]
   const shown = picture(item)
+  if (item.kind === 'image' && shown) return imageEstimate(item)
   const image = shown ? (columnWidth.value * shown.height) / shown.width + 12 : 0
   return (
     image +
@@ -369,8 +420,9 @@ function onClick(event: MouseEvent, item: TopicItem): void {
                 'topic-feed__card--edit': item.kind === 'edit',
                 'topic-feed__card--change': item.kind === 'change',
                 'topic-feed__card--quote': item.kind === 'quote',
+                'topic-feed__card--image': item.kind === 'image' && !!picture(item),
               }"
-              :style="clampStyle(item)"
+              :style="[clampStyle(item), overlayStyle(item)]"
               :url="url(item)"
               :target="item.pageTitle ? undefined : '_blank'"
               :rel="item.pageTitle ? undefined : 'noopener'"
@@ -619,6 +671,76 @@ function onClick(event: MouseEvent, item: TopicItem): void {
   margin-inline-start: auto;
   padding-inline-start: var(--spacing-50);
   white-space: nowrap;
+}
+
+/*
+ * CODEX+ CdxCard: no full-bleed variant. A Commons card is its picture, edge to
+ * edge, with the text over its foot. The card keeps the image's shape; when
+ * the text needs more room it grows (an aspect-ratio box grows to its content
+ * unless it's a scroll container, hence `clip`), keeping a strip of clear
+ * picture above the fade (the top padding). Codex's border stays for hover
+ * and focus, transparent at rest.
+ */
+.topic-feed__card--image.cdx-card {
+  box-sizing: border-box;
+  justify-content: flex-end;
+  aspect-ratio: var(--topic-card-ratio);
+  overflow: clip;
+  padding: var(--spacing-400) 0 0;
+  background-color: var(--background-color-neutral-subtle);
+}
+
+.topic-feed__card--image.cdx-card:not(:hover, :focus) {
+  border-color: var(--border-color-transparent);
+}
+
+.topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail) {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail .cdx-thumbnail__image),
+.topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail .cdx-thumbnail__placeholder) {
+  aspect-ratio: auto;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+/*
+ * The overlay: the image's colour (a neutral Codex background until it's
+ * known), fading in from transparent over --spacing-300 so it grows out of the
+ * picture. The colour sits on a masked layer behind the text, so the text
+ * itself isn't faded, and it can ease from neutral to the image's colour.
+ */
+.topic-feed__card--image :deep(.cdx-card__text) {
+  position: relative;
+  isolation: isolate;
+  flex-grow: 0;
+  padding: var(--spacing-300) var(--spacing-75) var(--spacing-75);
+}
+
+.topic-feed__card--image :deep(.cdx-card__text)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--topic-image-overlay, var(--background-color-neutral-subtle));
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--spacing-300));
+  transition: background-color var(--transition-duration-medium) var(--transition-timing-function-system);
+}
+
+/* One colour for all its text, chosen for AA contrast on the overlay (`imageColor.ts`). */
+.topic-feed__card--image :deep(.cdx-card__text__title),
+.topic-feed__card--image :deep(.cdx-card__text__description),
+.topic-feed__card--image :deep(.cdx-card__text__supporting-text),
+.topic-feed__card--image :deep(.cdx-card__text__supporting-text .cdx-icon) {
+  color: var(--topic-image-text, var(--color-base));
+  transition: color var(--transition-duration-medium) var(--transition-timing-function-system);
 }
 
 /* CODEX+ No skeleton component in Codex: the card's outline, empty, as on the Home. */
