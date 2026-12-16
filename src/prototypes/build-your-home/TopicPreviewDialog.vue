@@ -6,8 +6,8 @@
  * the close button or a click outside closes it with nothing pinned.
  *
  * The dialog has no frame: its surface (`--background-color-base`, so white or
- * the dark background) dissolves into the page at its edges, and the board
- * fades out as it scrolls under the title and the button. The cards float.
+ * the dark background) dissolves into the page at its edges, so the cards
+ * float over it.
  */
 import { computed } from 'vue'
 import { CdxButton, CdxDialog, CdxIcon } from '@wikimedia/codex'
@@ -124,7 +124,7 @@ function onPin(): void {
   mask-composite: intersect;
 }
 
-/* No dividers, even when the board scrolls: the board's own fade stands in. */
+/* No dividers, even when the board scrolls: only the outer edges change. */
 .topic-preview-dialog .cdx-dialog__header,
 .topic-preview-dialog .cdx-dialog__footer {
   border: 0;
@@ -134,26 +134,8 @@ function onPin(): void {
   padding: var(--spacing-300) var(--topic-preview-fade) 0;
 }
 
-/*
- * The board fades out at the top and bottom as it scrolls under the title and
- * the button; padded by as much, so nothing is faded at rest.
- */
 .topic-preview-dialog .cdx-dialog__body {
   padding: var(--spacing-150) var(--topic-preview-fade);
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    #000 var(--spacing-150),
-    #000 calc(100% - var(--spacing-150)),
-    transparent
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    #000 var(--spacing-150),
-    #000 calc(100% - var(--spacing-150)),
-    transparent
-  );
 }
 
 .topic-preview-dialog .cdx-dialog__footer {
