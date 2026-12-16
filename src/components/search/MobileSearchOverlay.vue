@@ -7,12 +7,18 @@
  * inline search: a plain click calls `onSelect`, Enter calls `onSubmit` with the
  * first suggestion. Rows stay real links to the wiki, so a modified click opens
  * a new tab — but a plain click never leaves the prototype.
+ *
+ * Under the results, as production has it: "Search for pages containing
+ * <query>", which opens the wiki's full-text search in a new tab (the
+ * prototype has no results page). Then any rows the prototype adds through
+ * the handlers' `actions`.
  */
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { CdxButton, CdxIcon, CdxProgressBar, CdxTextInput } from '@wikimedia/codex'
-import { cdxIconArrowPrevious } from '@wikimedia/codex-icons'
+import { cdxIconArrowPrevious, cdxIconArticleSearch } from '@wikimedia/codex-icons'
 
-import { useChromeSearchHandlers } from '@/composables/useChromeSearch'
+import { useChromeSearchHandlers, type ChromeSearchAction } from '@/composables/useChromeSearch'
+import { wikiHostFromLang } from '@/config'
 import type { Theme } from '@/theme'
 
 import TitleSearchResults from './TitleSearchResults.vue'
@@ -97,6 +103,27 @@ watch(query, (term) => {
  */
 function onInput(event: Event): void {
   query.value = (event.target as HTMLInputElement).value
+}
+
+const trimmedQuery = computed(() => query.value.trim())
+
+/** The wiki's full-text search for the query (Special:Search, articles only). */
+const fulltextHref = computed(() => {
+  const params = new URLSearchParams({
+    search: trimmedQuery.value,
+    title: 'Special:Search',
+    profile: 'default',
+    fulltext: '1',
+  })
+  return `https://${wikiHostFromLang(props.lang)}/w/index.php?${params.toString()}`
+})
+
+function runAction(action: ChromeSearchAction): void {
+  const trimmed = trimmedQuery.value
+  if (!trimmed) return
+  const topTitle = resultsQuery.value === trimmed ? results.value[0]?.title : undefined
+  action.onSelect(trimmed, topTitle)
+  emit('close')
 }
 
 function resolveHref(title: string): string {
@@ -192,6 +219,35 @@ onBeforeUnmount(() => {
         :resolve-href="resolveHref"
         @select="select"
       />
+
+      <ul v-if="trimmedQuery" class="mobile-search__footer">
+        <li>
+          <a
+            class="mobile-search__footer-item"
+            :href="fulltextHref"
+            target="_blank"
+            rel="noopener"
+          >
+            <span class="mobile-search__footer-icon">
+              <CdxIcon :icon="cdxIconArticleSearch" />
+            </span>
+            <span class="mobile-search__footer-label">
+              Search for pages containing <strong>{{ trimmedQuery }}</strong>
+            </span>
+          </a>
+        </li>
+        <li v-for="action in chromeSearchHandlers?.actions ?? []" :key="action.key">
+          <button type="button" class="mobile-search__footer-item" @click="runAction(action)">
+            <span class="mobile-search__footer-icon">
+              <CdxIcon :icon="action.icon" />
+            </span>
+            <span class="mobile-search__footer-label">
+              {{ action.prefix }} <strong>{{ trimmedQuery }}</strong
+              >{{ action.suffix ? ` ${action.suffix}` : '' }}
+            </span>
+          </button>
+        </li>
+      </ul>
     </div>
   </div>
 </template>
@@ -254,5 +310,59 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   /* The end of the results doesn't hand the scroll on to the page. */
   overscroll-behavior: contain;
+}
+
+/*
+ * Rows after the results, as production's search footer (Codex TypeaheadSearch,
+ * measured on en.wikipedia.org's Minerva): a rule above, rows 6px tall top and
+ * bottom with a 20px icon at the thumbnails' left edge and the label 6px after
+ * it, so each row is one line high. No rules between them.
+ */
+.mobile-search__footer {
+  margin: 0;
+  padding: 0;
+  border-top: var(--border-width-base) var(--border-style-base) var(--border-color-subtle);
+  list-style: none;
+}
+
+.mobile-search__footer-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-35);
+  width: 100%;
+  padding: var(--spacing-35) var(--spacing-100);
+  border: 0;
+  background: none;
+  color: var(--color-base);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mobile-search__footer-item:visited,
+.mobile-search__footer-item:hover {
+  color: var(--color-base);
+  text-decoration: none;
+}
+
+.mobile-search__footer-item:hover {
+  background-color: var(--background-color-interactive-subtle);
+}
+
+.mobile-search__footer-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.mobile-search__footer-icon .cdx-icon {
+  color: var(--color-subtle);
+}
+
+.mobile-search__footer-label {
+  min-width: 0;
+  font-size: var(--font-size-medium);
+  line-height: var(--line-height-small);
+  overflow-wrap: anywhere;
 }
 </style>

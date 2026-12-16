@@ -187,6 +187,8 @@ function goToSavedPages(): void {
           <Search
             use-button
             auto-expand-width
+            fulltext-footer
+            :actions="chromeSearchHandlers?.actions"
             @select="handleSearchSelect"
             @submit="handleSearchSubmit"
           />

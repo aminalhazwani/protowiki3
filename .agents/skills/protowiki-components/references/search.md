@@ -64,6 +64,8 @@ The same handlers drive search at every breakpoint — the Vector inline box
 | `useButton`       | `boolean`               | `false`              | Integrated submit button (Vector inline search)         |
 | `autoExpandWidth` | `boolean`               | `false`              | Widen input on focus when thumbnails are shown          |
 | `id`              | `string`                | `'protowiki-search'` | Codex root id; give a second search on the page its own |
+| `fulltextFooter`  | `boolean`               | `false`              | Production's "Search for pages containing …" row (opens Special:Search in a new tab); on in `VectorChromeHeader` |
+| `actions`         | `ChromeSearchAction[]`  | `[]`                 | Extra rows after the suggestions (`VectorChromeHeader` passes the chrome handlers' `actions`) |
 | `skin`            | `'desktop' \| 'mobile'` | `undefined`          |                                                         |
 | `theme`           | `'light' \| 'dark'`     | `undefined`          |                                                         |
 
@@ -112,6 +114,23 @@ title suggestions from REST `search/title` (**`titleSearch.ts`**, rows in
 - Enter → `onSubmit({ query, title })` with the first suggestion; closes when
   there was one.
 - Back arrow / Escape closes. The page underneath doesn't scroll while open.
+- Under the results, as production: **Search for pages containing
+  _query_**, which opens the wiki's Special:Search in a new tab (ProtoWiki
+  has no full-text results page).
+- A prototype can add its own rows after that one (on Vector too, in the
+  strip Codex pins under the results, below its footer, at the footer's
+  height; room for one row there) through the handlers'
+  **`actions`** (`ChromeSearchAction`: `icon`, `prefix`, optional `suffix`
+  around the bold query, and `onSelect(query, topTitle)`, where `topTitle` is
+  the first suggestion). The overlay closes after a row runs. Example:
+  `build-your-home/HomeChrome.vue` ("Explore _query_ on Home").
+
+```ts
+provideChromeSearchHandlers({
+  ...useChromeSearchHandlers(), // keep the default pick / Enter
+  actions: [{ key: 'explore', icon: cdxIconHome, prefix: 'Explore', suffix: 'on Home', onSelect }],
+})
+```
 - Rows are real links to the wiki, so a modified click (⌘/Ctrl/middle) opens
   a new tab. A plain click never leaves the prototype.
 

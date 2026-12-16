@@ -1,5 +1,6 @@
 import { inject, provide, type InjectionKey } from 'vue'
 import { useRoute } from 'vue-router'
+import type { Icon } from '@wikimedia/codex-icons'
 
 import type { SearchSubmitPayload } from '@/components/Search.vue'
 import { useWikiPageTitleQuery } from '@/composables/useWikiPageTitleQuery'
@@ -9,9 +10,24 @@ import {
   VISUAL_EDITOR_TEMPLATE_PATH,
 } from '@/composables/webTemplatePaths'
 
+/**
+ * An extra row under the mobile search results, after "Search for pages
+ * containing …": `prefix`, the query in bold, then `suffix`.
+ */
+export interface ChromeSearchAction {
+  key: string
+  icon: Icon
+  prefix: string
+  suffix?: string
+  /** `topTitle`: the first suggestion, when the results are for this query. */
+  onSelect: (query: string, topTitle?: string) => void
+}
+
 export interface ChromeSearchHandlers {
   onSelect?: (title: string) => void
   onSubmit?: (payload: SearchSubmitPayload) => void
+  /** Rows a prototype adds under the mobile search results (Minerva only). */
+  actions?: ChromeSearchAction[]
 }
 
 const CHROME_SEARCH_HANDLERS: InjectionKey<ChromeSearchHandlers> = Symbol('protowiki-chrome-search')
