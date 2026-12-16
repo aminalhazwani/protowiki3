@@ -219,7 +219,7 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 /* ── A document: a page with a folded corner ─────────────────────────────── */
 
 .topic-work__page {
-  --topic-work-fold: var(--spacing-75);
+  --topic-work-fold: var(--spacing-100);
   display: flex;
   flex-direction: column;
   gap: var(--spacing-100);
