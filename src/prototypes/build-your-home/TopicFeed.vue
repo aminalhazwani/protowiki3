@@ -7,9 +7,11 @@
  *
  * Cards keep their image's own shape (Codex crops a top thumbnail to 16:9), so
  * the columns get Pinterest's staggered rhythm; an article's picture is always
- * square, kept on the faces in it (`smartCrop.ts`). Articles and suggested
- * edits open in the prototype; items from other projects open on their wiki,
- * in a new tab.
+ * square, kept on the faces in it (`smartCrop.ts`). Commons images are the
+ * exception: full bleed, their text over the picture's foot on the image's own
+ * colour (`imageColor.ts`, after Wikipedia's Share card). Articles and
+ * suggested edits open in the prototype; items from other projects open on
+ * their wiki, in a new tab.
  *
  * Each kind follows fixed rules (`PRESENTATION`, after the Wikitab card
  * primitives): how many lines its title and description may take, and whether
@@ -55,6 +57,7 @@ import { VISUAL_EDITOR_TEMPLATE_PATH } from '@/composables/webTemplatePaths'
 import { useWikiPrototypeNavigation } from '@/composables/useWikiPrototypeNavigation'
 
 import { ARTICLE_PATH } from './homeRoutes'
+import { cachedImageColor, imageColor, type ImageColor } from './imageColor'
 import { imageFile, type TopicItem, type TopicItemKind } from './topicFeed'
 import { squareCropFocus, type CropFocus } from './smartCrop'
 
@@ -136,6 +139,39 @@ watch(
   },
   { immediate: true },
 )
+
+/* ── Commons images: full bleed, text over the picture ─────────────────── */
+
+/*
+ * The overlay takes the image's colour, as Wikipedia's Share card does (see
+ * `imageColor.ts`). Until it's known the overlay is a neutral Codex background,
+ * so the card's size never changes and the colour fades in.
+ */
+const imageColors = ref(new Map<string, ImageColor | null>())
+
+watch(
+  () => props.items,
+  (items) => {
+    for (const item of items) {
+      const url = item.kind === 'image' ? item.image?.url : undefined
+      if (!url || imageColors.value.has(url)) continue
+      const known = cachedImageColor(url)
+      if (known !== undefined) imageColors.value.set(url, known)
+      else imageColor(url).then((color) => imageColors.value.set(url, color))
+    }
+  },
+  { immediate: true },
+)
+
+function overlayStyle(item: TopicItem): Record<string, string> {
+  const color = item.kind === 'image' && item.image ? imageColors.value.get(item.image.url) : null
+  if (item.kind !== 'image' || !item.image) return {}
+  return {
+    // Height over width, for the overlay's pull over the picture's bottom quarter.
+    '--topic-card-hw': String(item.image.height / item.image.width),
+    ...(color ? { '--topic-image-overlay': color.background, '--topic-image-text': color.text } : {}),
+  }
+}
 
 type SourceKind = Exclude<TopicItemKind, 'edit' | 'change' | 'discussion'>
 
@@ -235,10 +271,31 @@ function lines(text: string | undefined, charWidth: number): number {
   return Math.ceil((text.length * charWidth) / Math.max(textWidth, 60))
 }
 
+/**
+ * A Commons card: the image in its own shape, then its text, which rises over
+ * the picture's bottom quarter (by the fade at least) and carries on below.
+ */
+function imageEstimate(item: TopicItem): number {
+  const rules = PRESENTATION[item.kind]
+  const shown = picture(item)!
+  const image = (columnWidth.value * shown.height) / shown.width
+  const text =
+    32 + // --spacing-200, the fade
+    Math.min(lines(item.title, 8.5), rules.titleLines) * 22 +
+    Math.min(lines(item.description, 7.5), rules.descriptionLines) * 22 +
+    (item.description ? 4 : 0) +
+    8 +
+    22 +
+    12
+  return image + text - Math.max(32, image / 4)
+}
+
 /** A card's height, near enough to pick the shortest column without measuring. */
 function estimate(item: TopicItem): number {
   const rules = PRESENTATION[item.kind]
-  const image = picture(item) ? columnWidth.value * pictureRatio(item) + 12 : 0
+  const shown = picture(item)
+  if (item.kind === 'image' && shown) return imageEstimate(item)
+  const image = shown ? columnWidth.value * pictureRatio(item) + 12 : 0
   return (
     image +
     (chip(item) ? 32 : 0) +
@@ -402,8 +459,9 @@ function onClick(event: MouseEvent, item: TopicItem): void {
                 'topic-feed__card--change': item.kind === 'change',
                 'topic-feed__card--quote': item.kind === 'quote',
                 'topic-feed__card--read': item.kind === 'read',
+                'topic-feed__card--image': item.kind === 'image' && !!picture(item),
               }"
-              :style="clampStyle(item)"
+              :style="[clampStyle(item), overlayStyle(item)]"
               :url="url(item)"
               :target="item.pageTitle ? undefined : '_blank'"
               :rel="item.pageTitle ? undefined : 'noopener'"
@@ -668,6 +726,90 @@ function onClick(event: MouseEvent, item: TopicItem): void {
   margin-inline-start: auto;
   padding-inline-start: var(--spacing-50);
   white-space: nowrap;
+}
+
+/*
+ * CODEX+ CdxCard: no full-bleed variant. A Commons card is its picture, edge to
+ * edge and in its own shape, with no border (Codex's corner radius stays; a
+ * focus ring stands in for the border's focus colour). Its text sits on the
+ * image's colour, which carries on below the picture, so the overlay covers
+ * at most the bottom quarter of the image.
+ */
+.topic-feed__card--image.cdx-card {
+  overflow: clip;
+  padding: 0;
+  border-width: 0;
+  background-color: var(--topic-image-overlay, var(--background-color-neutral-subtle));
+  transition: background-color var(--transition-duration-medium) var(--transition-timing-function-system);
+}
+
+.topic-feed__card--image.cdx-card:focus-visible {
+  outline: var(--border-width-thick) var(--border-style-base) var(--outline-color-progressive--focus);
+  outline-offset: var(--border-width-thick);
+}
+
+.topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail) {
+  margin: 0;
+}
+
+.topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail .cdx-thumbnail__image),
+.topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail .cdx-thumbnail__placeholder) {
+  border: 0;
+  border-radius: 0;
+}
+
+/*
+ * The overlay: full width (Codex aligns a card's parts to the start), pulled
+ * up over the picture by a quarter of the image's height (a vertical margin's
+ * percentage is of the card's width, hence × height / width), or by the fade at
+ * least, on very wide images. Its colour fades in from transparent over
+ * --spacing-400, so it grows out of the picture: an eased fade (an ease-in-out
+ * sine in eleven stops, after Andreas Larsen's "easing gradients"), so it has
+ * no visible edge where a linear one starts and stops; half of it is above
+ * the text box, a near-invisible tail over the picture. It sits on a masked layer
+ * behind the text, so the text isn't faded and the colour can ease in from
+ * the neutral background.
+ */
+.topic-feed__card--image :deep(.cdx-card__text) {
+  position: relative;
+  isolation: isolate;
+  align-self: stretch;
+  flex-grow: 0;
+  margin-top: min(calc(var(--topic-card-hw) * -25%), calc(-1 * var(--spacing-200)));
+  padding: var(--spacing-200) var(--spacing-75) var(--spacing-75);
+}
+
+.topic-feed__card--image :deep(.cdx-card__text)::before {
+  content: '';
+  position: absolute;
+  /* The fade's top half rises above the text box, over the picture. */
+  inset: calc(-1 * var(--spacing-200)) 0 0;
+  z-index: -1;
+  background-color: var(--topic-image-overlay, var(--background-color-neutral-subtle));
+  mask-image: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 0.000) calc(var(--spacing-400) * 0),
+    rgb(0 0 0 / 0.024) calc(var(--spacing-400) * 0.1),
+    rgb(0 0 0 / 0.095) calc(var(--spacing-400) * 0.2),
+    rgb(0 0 0 / 0.206) calc(var(--spacing-400) * 0.3),
+    rgb(0 0 0 / 0.345) calc(var(--spacing-400) * 0.4),
+    rgb(0 0 0 / 0.500) calc(var(--spacing-400) * 0.5),
+    rgb(0 0 0 / 0.655) calc(var(--spacing-400) * 0.6),
+    rgb(0 0 0 / 0.794) calc(var(--spacing-400) * 0.7),
+    rgb(0 0 0 / 0.905) calc(var(--spacing-400) * 0.8),
+    rgb(0 0 0 / 0.976) calc(var(--spacing-400) * 0.9),
+    rgb(0 0 0 / 1.000) calc(var(--spacing-400) * 1)
+  );
+  transition: background-color var(--transition-duration-medium) var(--transition-timing-function-system);
+}
+
+/* One colour for all its text, chosen for AA contrast on the overlay (`imageColor.ts`). */
+.topic-feed__card--image :deep(.cdx-card__text__title),
+.topic-feed__card--image :deep(.cdx-card__text__description),
+.topic-feed__card--image :deep(.cdx-card__text__supporting-text),
+.topic-feed__card--image :deep(.cdx-card__text__supporting-text .cdx-icon) {
+  color: var(--topic-image-text, var(--color-base));
+  transition: color var(--transition-duration-medium) var(--transition-timing-function-system);
 }
 
 /* CODEX+ No skeleton component in Codex: the card's outline, empty, as on the Home. */
