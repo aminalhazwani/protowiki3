@@ -34,6 +34,11 @@ interface Props {
    * Only applies when thumbnails are shown (`show-thumbnail`).
    */
   autoExpandWidth?: boolean
+  /**
+   * Root id for Codex (it derives the suggestion menu's ids from it). Give each
+   * search on a page its own: the chrome's uses the default.
+   */
+  id?: string
 }
 
 interface Emits {
@@ -54,6 +59,7 @@ const props = withDefaults(defineProps<Props>(), {
   theme: undefined,
   useButton: false,
   autoExpandWidth: false,
+  id: 'protowiki-search',
 })
 
 const emit = defineEmits<Emits>()
@@ -373,6 +379,18 @@ async function onInput(value: string) {
   }
 }
 
+/**
+ * Each suggestion is a link to the inert `#` (see `url: '#'` above). Following it
+ * changes the URL's hash, which the router reads as a navigation back to the
+ * current page: while the picked article's route is still loading (its first
+ * visit), that cancels the navigation `select` started. Keep the click, drop
+ * the link-follow.
+ */
+function onRootClick(event: MouseEvent) {
+  const link = (event.target as Element | null)?.closest?.('a[href="#"]')
+  if (link) event.preventDefault()
+}
+
 function onSearchResultClick(payload: SearchResultClickEvent) {
   const result = payload.searchResult
   if (!result) return
@@ -415,10 +433,15 @@ function handleTypeaheadSubmit(payload: SearchResultClickEvent) {
 </script>
 
 <template>
-  <div class="search-bar" :data-skin="props.skin" :data-theme="props.theme">
+  <div
+    class="search-bar"
+    :data-skin="props.skin"
+    :data-theme="props.theme"
+    @click="onRootClick"
+  >
     <CdxTypeaheadSearch
       ref="typeaheadRef"
-      id="protowiki-search"
+      :id="props.id"
       :placeholder="props.placeholder"
       form-action="#"
       :search-results="suggestions"

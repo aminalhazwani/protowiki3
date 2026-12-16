@@ -41,7 +41,7 @@ export interface DiscussionCard {
   ago: string
 }
 
-interface Thread {
+export interface Thread {
   id: string
   title: string
   board: string
@@ -58,8 +58,11 @@ interface ApiThread {
   latestReplyTimestamp?: string | null
 }
 
-/** A board's live threads: top-level sections where more than one person has spoken. */
-async function fetchThreads(board: string, signal: AbortSignal): Promise<Thread[]> {
+/**
+ * A board's live threads: top-level sections where more than one person has
+ * spoken. Any talk page works (topic tabs read article talk pages).
+ */
+export async function fetchThreads(board: string, signal: AbortSignal): Promise<Thread[]> {
   const search = new URLSearchParams({
     action: 'discussiontoolspageinfo',
     page: board,
@@ -109,7 +112,7 @@ function mergeThreads(boards: Thread[][]): Thread[] {
   )
 }
 
-function toCard(thread: Thread): DiscussionCard {
+export function toCard(thread: Thread): DiscussionCard {
   const url = `https://${HOST}/wiki/${encodeURI(thread.board.replace(/ /g, '_'))}`
   return {
     key: thread.id,

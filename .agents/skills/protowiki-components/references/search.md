@@ -63,6 +63,7 @@ The same handlers drive search at every breakpoint — the Vector inline box
 | `limit`           | `number`                | `10`                 | Max suggestions returned                                |
 | `useButton`       | `boolean`               | `false`              | Integrated submit button (Vector inline search)         |
 | `autoExpandWidth` | `boolean`               | `false`              | Widen input on focus when thumbnails are shown          |
+| `id`              | `string`                | `'protowiki-search'` | Codex root id; give a second search on the page its own |
 | `skin`            | `'desktop' \| 'mobile'` | `undefined`          |                                                         |
 | `theme`           | `'light' \| 'dark'`     | `undefined`          |                                                         |
 

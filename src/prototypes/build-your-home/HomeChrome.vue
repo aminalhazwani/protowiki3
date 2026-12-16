@@ -31,7 +31,9 @@ const { displayName } = useConfig()
 const isMobile = computed(() => globalSkin.value === 'mobile')
 
 /* Minerva's right-hand items without Search, which is in the tab bar. */
-const MINERVA_RIGHT = MINERVA_DEFAULT_RIGHT.filter((item) => item.icon !== 'search')
+const MINERVA_RIGHT = MINERVA_DEFAULT_RIGHT.filter(
+  (item) => !('icon' in item && item.icon === 'search'),
+)
 </script>
 
 <template>
