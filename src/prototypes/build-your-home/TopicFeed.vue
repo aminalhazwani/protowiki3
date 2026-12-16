@@ -55,6 +55,7 @@ import { useWikiPrototypeNavigation } from '@/composables/useWikiPrototypeNaviga
 
 import { ARTICLE_PATH } from './homeRoutes'
 import type { TopicItem, TopicItemKind } from './topicFeed'
+import TopicFeedWork from './TopicFeedWork.vue'
 
 const props = defineProps<{
   items: readonly TopicItem[]
@@ -204,6 +205,8 @@ function lines(text: string | undefined, charWidth: number): number {
 
 /** A card's height, near enough to pick the shortest column without measuring. */
 function estimate(item: TopicItem): number {
+  // A Wikisource text: its square stage (the card's inner width), then the source line.
+  if (item.work) return columnWidth.value - 2 + 8 + 22 + 12 + 2
   const rules = PRESENTATION[item.kind]
   const shown = picture(item)
   const image = shown ? (columnWidth.value * shown.height) / shown.width + 12 : 0
@@ -369,6 +372,7 @@ function onClick(event: MouseEvent, item: TopicItem): void {
                 'topic-feed__card--edit': item.kind === 'edit',
                 'topic-feed__card--change': item.kind === 'change',
                 'topic-feed__card--quote': item.kind === 'quote',
+                'topic-feed__card--work': !!item.work,
               }"
               :style="clampStyle(item)"
               :url="url(item)"
@@ -379,7 +383,14 @@ function onClick(event: MouseEvent, item: TopicItem): void {
               thumbnail-position="block-start"
               @click="onClick($event, item)"
             >
-              <template #title>
+              <template v-if="item.work" #title>
+                <!-- CODEX+ CdxCard: no thumbnail slot, so a text's book or page leads the title slot. -->
+                <TopicFeedWork :title="item.title" :work="item.work" :seed="item.key" />
+                <span class="topic-feed__visually-hidden"
+                  >{{ item.title }}<template v-if="item.work.author">, {{ item.work.author }}</template></span
+                >
+              </template>
+              <template v-else #title>
                 <!-- CODEX+ CdxCard: no slot above the title, so a change's chips lead the title slot. -->
                 <span v-if="chip(item)" class="topic-feed__chips">
                   <CdxInfoChip :status="chip(item)!.status">
@@ -391,7 +402,7 @@ function onClick(event: MouseEvent, item: TopicItem): void {
                   }}<template v-if="item.section"> →{{ item.section }}</template></span
                 >
               </template>
-              <template v-if="item.description || item.delta !== undefined" #description>
+              <template v-if="!item.work && (item.description || item.delta !== undefined)" #description>
                 <span
                   v-if="item.delta !== undefined"
                   class="topic-feed__delta"
@@ -575,6 +586,37 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 
 .topic-feed__card--quote :deep(.cdx-card__text__description) {
   color: var(--color-subtle);
+}
+
+/*
+ * A Wikisource text: a book or a page on a stage, edge to edge across the
+ * card's top as the other cards' pictures are; the title and author are on the
+ * object, so the card's own title is for screen readers.
+ */
+.topic-feed__card--work.cdx-card {
+  flex-direction: column;
+}
+
+.topic-feed__card--work :deep(.cdx-card__text) {
+  align-self: stretch;
+}
+
+.topic-feed__card--work :deep(.cdx-card__text__title) {
+  display: block;
+}
+
+.topic-feed__card--work :deep(.topic-work) {
+  margin: calc(var(--spacing-75) * -1) calc(var(--spacing-75) * -1) 0;
+}
+
+.topic-feed__visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* A suggestion's task is its call to action: bold, as Lu's cards have it. */

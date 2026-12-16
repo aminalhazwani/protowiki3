@@ -81,6 +81,18 @@ export interface TopicItem {
   userKind?: 'registered' | 'temporary' | 'anonymous'
   /** A change's revision id (thanks are per edit). */
   revid?: string
+  /** A Wikisource text: drawn as a book or as a document page. */
+  work?: TopicWork
+}
+
+export interface TopicWork {
+  /** `book`: a whole, long work; `document`: a short standalone text or one part of a work. */
+  form: 'book' | 'document'
+  author?: string
+  /** The work a part belongs to (`Wet Magic` for `Wet Magic/Chapter 6`). */
+  partOf?: string
+  /** A document's opening lines, line breaks kept (a poem's lines). */
+  opening?: string
 }
 
 const WIKIPEDIA = 'en.wikipedia.org'
@@ -164,11 +176,6 @@ function withoutDuplicateImages(
 function thumbImage(thumb: ApiThumb | undefined): TopicImage | undefined {
   if (!thumb?.source || !thumb.width || !thumb.height) return undefined
   return { url: thumb.source, width: thumb.width, height: thumb.height }
-}
-
-function plainText(html: string): string {
-  const doc = new DOMParser().parseFromString(html, 'text/html')
-  return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
 function wikiUrl(host: string, title: string): string {
@@ -476,26 +483,171 @@ async function fetchRecipes(topic: string, signal: AbortSignal): Promise<TopicIt
   }))
 }
 
+/* ── Texts: a book or a document ─────────────────────────────────────────── */
+
+const TEXT_COUNT = 3
+const AUTHOR_NAMESPACE = '102'
+
+interface WikisourcePage extends ApiPage {
+  pageprops?: Record<string, string>
+  categories?: { title: string }[]
+  links?: { title: string }[]
+  revisions?: { slots?: { main?: { content?: string } } }[]
+}
+
+/**
+ * Categories that file a long work: a book. The form ends the name ("Comedy
+ * plays", not "Films based on plays"), or a collection starts it ("Collections
+ * of poetry"); checked before the short ones, so a poetry collection is a book.
+ */
+const LONG_FORMS =
+  /\b(novels?|novellas?|plays|drama|collections?|anthologies|treatises|epics?|memoirs|autobiographies)$|^(collections?|anthologies) of\b/i
+/** Categories that file a short text: a document. */
+const SHORT_FORMS =
+  /\b(poems?|poetry|sonnets?|speeches|addresses|letters|correspondence|essays?|articles?|stories|sermons?|hymns?|songs?|proclamations?|biographies|obituaries|reviews?|lectures?|editorials?|pamphlets?|declarations?|decrees?|orders?)\b/i
+
+/** A template parameter's plain text: `[[Author:X|Y]]` → Y, `''T''` → T, `(1564-1616)` dropped. */
+function templateParam(wikitext: string, name: string): string | undefined {
+  const match = new RegExp(`\\|\\s*${name}\\s*=((?:\\[\\[[^\\]]*\\]\\]|[^|\\n}[])*)`, 'i').exec(wikitext)
+  const value = match?.[1]
+    ?.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
+    .replace(/'{2,}/g, '')
+    .replace(/\s*\(\d{3,4}[–-]\d{3,4}\)\s*$/, '')
+    .trim()
+  return value || undefined
+}
+
+const authorName = (link: string) => link.replace(/^Author:/, '').replace(/\s*\([^)]*\)\s*$/, '')
+
+/**
+ * Book or document, from what the search already returns (categories,
+ * wikitext), in this order:
+ * 1. A subpage (`Work/Part`) is one chapter, poem or article of a bigger work: a document.
+ * 2. Filed as a long form (novels, plays, collections…): a book.
+ * 3. Filed as a short form (poems, speeches, letters, essays…): a document.
+ * 4. A contents page (links to two or more of its own subpages, its chapters): a book.
+ * 5. A versions page (one work's editions) whose editions are whole pages: a
+ *    book; when each is a part of a bigger book (a tale in a collection), a document.
+ * 6. Anything else is a single page of text: a document.
+ */
+function workForm(page: WikisourcePage, wikitext: string): TopicWork['form'] {
+  if (page.title.includes('/')) return 'document'
+  const categories = (page.categories ?? []).map((c) => c.title.replace(/^Category:/, ''))
+  if (categories.some((c) => LONG_FORMS.test(c))) return 'book'
+  if (categories.some((c) => SHORT_FORMS.test(c))) return 'document'
+  const subpages = (page.links ?? []).filter((link) => link.title.startsWith(`${page.title}/`))
+  if (subpages.length >= 2) return 'book'
+  const versions = versionLinks(wikitext)
+  if (versions.length && versions.some((title) => !title.includes('/'))) return 'book'
+  return 'document'
+}
+
+/** A versions page's editions: the first link of each list item, not an author or a portal. */
+function versionLinks(wikitext: string): string[] {
+  if (!/\{\{\s*versions\b/i.test(wikitext)) return []
+  return [...wikitext.matchAll(/^\*[^[\n]*\[\[([^\]|#]+)/gm)]
+    .map((match) => match[1].trim())
+    .filter((title) => !/^(author|portal|category|file|index|page|w|wikipedia):/i.test(title))
+}
+
+/** What isn't the text on a rendered Wikisource page: its header, notes, page numbers, references. */
+const NOT_TEXT =
+  'style, script, .ws-noexport, .noprint, .wst-header, .similar, sup, .reference, .references, .mw-references-wrap, .pagenum, .ws-pagenum, table, h1, h2, h3, h4, h5, h6, .mw-heading'
+
+/**
+ * A text's opening: its first paragraphs (a poem's stanzas, line breaks kept),
+ * skipping short centred lines such as its own title and byline.
+ */
+function openingFrom(html: string): string | undefined {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const root = doc.querySelector('.mw-parser-output')
+  if (!root) return undefined
+  root.querySelectorAll(NOT_TEXT).forEach((el) => el.remove())
+  root.querySelectorAll('br').forEach((br) => br.replaceWith('\n'))
+  const blocks: string[] = []
+  for (const block of root.querySelectorAll('p, dd')) {
+    const text = (block.textContent ?? '')
+      .split('\n')
+      .map((line) => line.replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+      .join('\n')
+    if (text.length < 25) continue
+    blocks.push(text)
+    if (blocks.join('\n').length > 400) break
+  }
+  return blocks.length ? clip(blocks.join('\n'), 400) : undefined
+}
+
+async function fetchOpening(title: string, signal: AbortSignal): Promise<string | undefined> {
+  const data = await api(
+    WIKISOURCE,
+    { action: 'parse', page: title, prop: 'text', disableeditsection: '1', redirects: '1' },
+    signal,
+  )
+  return openingFrom(data.parse?.text ?? '')
+}
+
+/**
+ * Wikisource works with the topic in their title, without disambiguation
+ * pages. Each is a book or a document (`workForm`); a document comes with its
+ * opening lines, from the first edition when the page lists versions.
+ */
 async function fetchTexts(topic: string, signal: AbortSignal): Promise<TopicItem[]> {
   const data = await api(
     WIKISOURCE,
     {
       action: 'query',
-      list: 'search',
-      srsearch: `intitle:${quoted(topic)}`,
-      srnamespace: '0',
-      srlimit: '3',
-      srprop: 'snippet',
+      generator: 'search',
+      gsrsearch: `intitle:${quoted(topic)}`,
+      gsrnamespace: '0',
+      gsrlimit: '8',
+      prop: 'revisions|pageprops|categories|links',
+      rvprop: 'content',
+      rvslots: 'main',
+      ppprop: 'disambiguation',
+      clshow: '!hidden',
+      cllimit: 'max',
+      // Its chapters (main namespace) and its authors (Author:).
+      plnamespace: `0|${AUTHOR_NAMESPACE}`,
+      pllimit: 'max',
     },
     signal,
   )
-  return (data.query?.search ?? []).map((hit) => ({
-    key: `text:${hit.title}`,
-    kind: 'text',
-    title: hit.title,
-    description: hit.snippet ? clip(plainText(hit.snippet), 120) : undefined,
-    externalUrl: wikiUrl(WIKISOURCE, hit.title),
-  }))
+  const pages = (orderedPages(data) as WikisourcePage[])
+    .filter((page) => page.pageprops?.disambiguation === undefined)
+    .slice(0, TEXT_COUNT)
+
+  return Promise.all(
+    pages.map(async (page): Promise<TopicItem> => {
+      const wikitext = page.revisions?.[0]?.slots?.main?.content ?? ''
+      const form = workForm(page, wikitext)
+      const parts = page.title.split('/')
+      const ownTitle = templateParam(wikitext, 'title')
+      const title = ownTitle && !ownTitle.startsWith('..') ? ownTitle : parts[parts.length - 1]
+      const authorLinks = (page.links ?? []).filter((link) => link.title.startsWith('Author:'))
+      const author =
+        templateParam(wikitext, 'author') ??
+        templateParam(wikitext, 'override_author')?.replace(/^by\s+/i, '') ??
+        (authorLinks.length === 1 ? authorName(authorLinks[0].title) : undefined)
+      const opening =
+        form === 'document'
+          ? await fetchOpening(versionLinks(wikitext)[0] ?? page.title, signal).catch(() => undefined)
+          : undefined
+      return {
+        key: `text:${page.title}`,
+        kind: 'text',
+        title,
+        description: author,
+        externalUrl: wikiUrl(WIKISOURCE, page.title),
+        work: {
+          form,
+          author: author ? authorName(author) : undefined,
+          partOf: parts.length > 1 ? parts[0] : undefined,
+          opening,
+        },
+      }
+    }),
+  )
 }
 
 /* ── Changes and discussions ─────────────────────────────────────────────── */
