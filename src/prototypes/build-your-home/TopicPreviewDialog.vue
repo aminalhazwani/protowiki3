@@ -304,10 +304,4 @@ function onPin(): void {
   -webkit-mask-image: none;
   mask-image: none;
 }
-
-/* As Codex's own footer actions on narrow screens: full width. */
-[data-skin='mobile'] .topic-preview-dialog__pin.cdx-button {
-  flex-grow: 1;
-  max-width: none;
-}
 </style>
