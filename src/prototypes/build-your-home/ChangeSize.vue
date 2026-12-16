@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * How much an edit changed, on a change card: in words ("(Added 2 sentences,
- * reworded one)", see `changeInWords.ts`) when its diff could be read, else the
+ * How much an edit changed, on a change card: in words ("(+2 sentences,
+ * ↻1 sentence)", see `changeInWords.ts`) when its diff could be read, else the
  * byte delta ("(+696)"). Styled after Lu's structured deltas
  * (FakeMediaWiki's ChangeTypesWatchlistInline): in brackets, the brackets and
- * commas subtle, each part coloured — added green, removed red, changed blue.
+ * commas subtle, each part coloured by Codex status — added success, removed
+ * error, changed warning.
  */
 import { computed } from 'vue'
 
@@ -44,15 +45,15 @@ const parts = computed<(Omit<ChangePart, 'tone'> & { tone: ChangePart['tone'] | 
 }
 
 .change-size__part--added {
-  color: var(--color-content-added);
+  color: var(--color-success);
 }
 
 .change-size__part--removed {
-  color: var(--color-content-removed);
+  color: var(--color-error);
 }
 
 .change-size__part--changed {
-  color: var(--color-progressive);
+  color: var(--color-warning);
 }
 
 .change-size__part--none {

@@ -1,6 +1,6 @@
 /**
- * A change in words: "Added 2 sentences", "Rewrote a paragraph", "Removed 14
- * words", "Fixed a typo" — in place of a byte delta such as "(+696)".
+ * A change in words: "+2 sentences", "↻1 paragraph", "−14 words", "↻1 typo" —
+ * in place of a byte delta such as "(+696)".
  *
  * The whole rule lives here, so it's easy to tune. It reads the edit-types
  * service's structured diff (https://edit-types.wmcloud.org, mwedittypes): for
@@ -14,13 +14,13 @@
  * shows the same summary as "+2 sentences", "−14 words", "↻1 paragraph". From
  * there: the significance levels, "show only the most significant level"
  * (`highlightCount: 1` with relative detail), and smart filtering of implied
- * containers. What's new here: verbs instead of symbols; a section "change" is
+ * containers, and the notation itself. What's new here: a section "change" is
  * context (every edit is inside one) so it never counts; changed containers
  * give way to the unit inside them while that's few enough to count
- * (`MOST_TO_COUNT`); a sentence split isn't "Added a sentence"; one-word
- * changes that look like spelling fixes read "Fixed a typo"; and a small prose
- * edit also names a markup change worth a look ("Added 13 words and a
- * reference", "Reworded 2 sentences, updated 170 references").
+ * (`MOST_TO_COUNT`); a sentence split isn't "+1 sentence"; one-word changes
+ * that look like spelling fixes read "↻1 typo"; and a small prose edit also
+ * names a markup change worth a look ("+13 words, +1 reference", "↻2
+ * sentences, ↻170 references").
  */
 
 /* ── Input: the edit-types summary ─────────────────────────────────────── */
@@ -38,14 +38,14 @@ export interface EditTypesTextEdit {
 
 /* ── Output: a phrase, in parts that each carry a colour ───────────────── */
 
-/** Green for additions, red for removals, blue for rewrites (Lu's colours). */
+/** Additions, removals and changes: each part's colour. */
 export type ChangeTone = 'added' | 'removed' | 'changed'
 
 export interface ChangePart {
-  /** "Added 2 sentences", "reworded one": coloured by `tone`. */
+  /** "+2 sentences", "↻1 word": symbol, count and noun, coloured by `tone`. */
   text: string
   tone: ChangeTone
-  /** What joins it to the part before (", " or " and "), uncoloured like Lu's commas. */
+  /** What joins it to the part before (", "), uncoloured like Lu's commas. */
   joiner?: string
 }
 
@@ -98,10 +98,10 @@ const CHILD_OF: Partial<Record<Kind, Kind>> = {
 /**
  * The most of a unit worth counting: past it, the changed container speaks
  * instead. So words for small edits, sentences for medium ones, paragraphs for
- * large ones — "Rewrote 3 paragraphs", never "Changed 212 words". (Lu keeps a
- * container whenever its contents moved more than one way; here a small mixed
- * edit still reads in words, "Added 13 words, changed one", which says more
- * than "Reworded a sentence".)
+ * large ones — "↻3 paragraphs", never "↻212 words". (Lu keeps a container
+ * whenever its contents moved more than one way; here a small mixed edit
+ * still reads in words, "+13 words, ↻1 word", which says more than "↻1
+ * sentence".)
  */
 const MOST_TO_COUNT: Partial<Record<Kind, number>> = {
   Word: 25,
@@ -122,19 +122,13 @@ const MARKUP = [
   'ExternalLink',
 ] as const
 /**
- * How many of one markup kind before it's named next to the prose ("Reworded
- * 2 sentences, updated 170 references"). A reference added or removed is
- * always worth a reviewer's eye ("Added 13 words and a reference").
+ * How many of one markup kind before it's named next to the prose ("↻2
+ * sentences, ↻170 references"). A reference added or removed is always worth
+ * a reviewer's eye ("+13 words, +1 reference").
  */
 const MARKUP_MENTION_MIN = 3
 
-/**
- * Changed words per changed paragraph (or section) for "Rewrote"; fewer read
- * "Edited 7 paragraphs", since a few words in each isn't a rewrite.
- */
-const REWRITE_MIN_WORDS = 20
-
-/** A word swap this close (edits, transpositions counted as one) reads as "Fixed a typo". */
+/** A word swap this close (edits, transpositions counted as one) reads as "↻1 typo". */
 const TYPO_MAX_DISTANCE = 2
 /** …in words at least this long (so "cat" → "car" isn't one). */
 const TYPO_MIN_LENGTH = 4
@@ -191,36 +185,18 @@ const NOUNS: Record<Kind, [string, string]> = {
   Category: ['category', 'categories'],
   Punctuation: ['punctuation', 'punctuation'],
   TextFormatting: ['formatting', 'formatting'],
-  Whitespace: ['spacing', 'spacing'],
+  Whitespace: ['whitespace', 'whitespace'],
 }
 
-/** What "change" means for each kind: prose is rewritten, markup updated. */
-const CHANGE_VERB: Record<Kind, string> = {
-  // "Rewrote" when enough words changed (`REWRITE_MIN_WORDS`).
-  Section: 'Edited',
-  Table: 'Edited',
-  Paragraph: 'Edited',
-  Sentence: 'Reworded',
-  Heading: 'Renamed',
-  Word: 'Changed',
-  Reference: 'Updated',
-  Comment: 'Edited',
-  List: 'Edited',
-  Template: 'Updated',
-  Wikilink: 'Changed',
-  ExternalLink: 'Changed',
-  Media: 'Changed',
-  Category: 'Changed',
-  Punctuation: 'Fixed',
-  TextFormatting: 'Changed',
-  Whitespace: 'Adjusted',
+/** Lu's symbols for each action. */
+const SYMBOLS = { insert: '+', remove: '−', change: '↻' } as const
+const TONES: Record<keyof typeof SYMBOLS, ChangeTone> = {
+  insert: 'added',
+  remove: 'removed',
+  change: 'changed',
 }
 
-/**
- * Counted in the summary but meaningless as a number or a direction ("+58
- * whitespace", "−1 punctuation"): always one neutral phrase, "Fixed
- * punctuation", "Adjusted spacing".
- */
+/** Counted in the summary but meaningless as a number ("+58 whitespace"): named without one, as Lu does. */
 const UNCOUNTED = new Set<Kind>(['Punctuation', 'TextFormatting', 'Whitespace'])
 
 /* ── The rule ──────────────────────────────────────────────────────────── */
@@ -261,7 +237,7 @@ function countsByKind(summary: EditTypesSummary): Map<Kind, Counts> {
   }
   // A sentence or paragraph "added" while no words were (or "removed" while
   // none were) is a split or a merge — one sentence becoming two — so it only
-  // changed: "Removed 5 words", not "Added a sentence".
+  // changed: "−5 words", not "+1 sentence".
   const words = byKind.get('Word')
   for (const kind of ['Paragraph', 'Sentence'] as const) {
     const counts = byKind.get(kind)
@@ -298,47 +274,23 @@ function significantKinds(byKind: Map<Kind, Counts>): Kind[] {
   return kinds
 }
 
-/** "a sentence", "2 sentences"; "another" / "1 more" read badly, so a trailing part says "one". */
-function amount(kind: Kind, count: number, lead: boolean): string {
+/** "2 sentences", "1 sentence", or just "whitespace" for uncounted kinds. */
+function amount(kind: Kind, count: number): string {
   const [one, many] = NOUNS[kind]
-  if (!lead) return count === 1 ? 'one' : String(count)
-  if (count === 1) return `${/^[aeiou]/.test(one) ? 'an' : 'a'} ${one}`
-  return `${count} ${many}`
+  if (UNCOUNTED.has(kind)) return one
+  return `${count} ${count === 1 ? one : many}`
 }
 
-/** "Rewrote" paragraphs or sections only when many words in each changed, else "Edited". */
-function changeVerb(kind: Kind, byKind: Map<Kind, Counts>): string {
-  if (kind !== 'Paragraph' && kind !== 'Section') return CHANGE_VERB[kind]
-  const changed = byKind.get(kind)!.change
-  const words = byKind.get('Word')
-  const wordsChanged = words ? words.change + Math.min(words.insert, words.remove) : 0
-  return wordsChanged / changed >= REWRITE_MIN_WORDS ? 'Rewrote' : CHANGE_VERB[kind]
-}
-
-/**
- * One kind's counts as a phrase: additions and removals lead (they carry the
- * colour), then rewrites. The noun goes on the first part only:
- * "Added 2 sentences, reworded one".
- */
-function phrase(kind: Kind, byKind: Map<Kind, Counts>): ChangePart[] {
-  if (UNCOUNTED.has(kind))
-    return [{ text: `${CHANGE_VERB[kind]} ${NOUNS[kind][0]}`, tone: 'changed' }]
-  const counts = byKind.get(kind)!
-  const moves: { verb: string; count: number; tone: ChangeTone }[] = []
-  if (counts.insert) moves.push({ verb: 'Added', count: counts.insert, tone: 'added' })
-  if (counts.remove) moves.push({ verb: 'Removed', count: counts.remove, tone: 'removed' })
-  if (counts.change)
-    moves.push({ verb: changeVerb(kind, byKind), count: counts.change, tone: 'changed' })
-  // Two moves at most: the summary pairs an insert with a remove as a change.
-  return moves.slice(0, 2).map((move, i) =>
-    i === 0
-      ? { text: `${move.verb} ${amount(kind, move.count, true)}`, tone: move.tone }
-      : {
-          text: `${move.verb.toLowerCase()} ${amount(kind, move.count, false)}`,
-          tone: move.tone,
-          joiner: ', ',
-        },
-  )
+/** One part per way a kind moved, in Lu's order: "+2 sentences", "−1 sentence", "↻1 sentence". */
+function phrase(kind: Kind, counts: Counts): ChangePart[] {
+  const actions = (['insert', 'remove', 'change'] as const).filter((a) => counts[a] > 0)
+  // Uncounted kinds say one thing: "↻punctuation", not "+punctuation, ↻punctuation".
+  const shown = UNCOUNTED.has(kind) ? actions.slice(0, 1) : actions
+  return shown.map((action, i) => ({
+    text: `${SYMBOLS[action]}${amount(kind, counts[action])}`,
+    tone: TONES[action],
+    ...(i ? { joiner: ', ' } : {}),
+  }))
 }
 
 /** Optimal string alignment distance: Levenshtein with a swap of neighbours as one edit. */
@@ -410,46 +362,39 @@ export function describeChange(
   // Lu's highlightCount 1: the most significant level only, its first kind
   // (prose before markup within a level).
   const top = kinds[0]
-  let parts = phrase(top, byKind)
+  const counts = byKind.get(top)!
+  const parts = phrase(top, counts)
 
   if (top === 'Word' && details && mightBeTypo(summary) && allTypos(details)) {
-    const typos = byKind.get('Word')!.change
-    parts = [{ text: typos === 1 ? 'Fixed a typo' : `Fixed ${typos} typos`, tone: 'changed' }]
+    const typos = counts.change
+    parts.splice(0, parts.length, {
+      text: `${SYMBOLS.change}${typos} ${typos === 1 ? 'typo' : 'typos'}`,
+      tone: 'changed',
+    })
   }
 
-  // "Edited 2 paragraphs" can hide 77 words added: when the words only went
-  // one way, say how many ("Edited 2 paragraphs, added 77 words").
-  const counts = byKind.get(top)!
+  // "↻2 paragraphs" can hide 77 words added: when the words only went one
+  // way, say how many ("↻2 paragraphs, +77 words").
   const words = byKind.get('Word')
   if (CHILD_OF[top] && !counts.insert && !counts.remove && words && !words.change) {
     const oneWay = !words.remove ? 'insert' : !words.insert ? 'remove' : null
     if (oneWay) {
-      const [verb, tone] = oneWay === 'insert' ? ['added', 'added'] : ['removed', 'removed']
       parts.push({
-        text: `${verb} ${amount('Word', words[oneWay], true)}`,
-        tone: tone as ChangeTone,
+        text: `${SYMBOLS[oneWay]}${amount('Word', words[oneWay])}`,
+        tone: TONES[oneWay],
         joiner: ', ',
       })
     }
   }
 
-  // A small prose edit can hide a big markup one (170 references reformatted).
+  // A small prose edit can hide a markup one (170 references reformatted).
   if (SMALL_PROSE.has(top) && parts.length === 1) {
     const markup = MARKUP.find((kind) => {
       const c = byKind.get(kind)
       if (!c || levelOf(kind) <= levelOf(top)) return false
       return total(c) >= MARKUP_MENTION_MIN || (kind === 'Reference' && !c.change)
     })
-    if (markup) {
-      const [first] = phrase(markup, byKind)
-      const [verb, ...rest] = first.text.split(' ')
-      // "Removed 2 sentences and 4 links"; "Reworded 2 sentences, updated 170 references".
-      parts.push(
-        parts[0].text.startsWith(`${verb} `)
-          ? { text: rest.join(' '), tone: first.tone, joiner: ' and ' }
-          : { text: `${verb.toLowerCase()} ${rest.join(' ')}`, tone: first.tone, joiner: ', ' },
-      )
-    }
+    if (markup) parts.push({ ...phrase(markup, byKind.get(markup)!)[0], joiner: ', ' })
   }
 
   return { parts, label: parts.map((p) => (p.joiner ?? '') + p.text).join('') }
