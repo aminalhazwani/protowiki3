@@ -219,7 +219,7 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 /* ── A document: a page with a folded corner ─────────────────────────────── */
 
 .topic-work__page {
-  --topic-work-fold: var(--spacing-150);
+  --topic-work-fold: var(--spacing-75);
   display: flex;
   flex-direction: column;
   gap: var(--spacing-100);
@@ -254,7 +254,7 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
  * subtle grey; the lines fill what's left.
  */
 .topic-work__page .topic-work__title {
-  padding-right: calc(var(--topic-work-fold) - var(--spacing-100));
+  padding-right: max(0px, calc(var(--topic-work-fold) - var(--spacing-100)));
 }
 
 .topic-work__page .topic-work__byline {
