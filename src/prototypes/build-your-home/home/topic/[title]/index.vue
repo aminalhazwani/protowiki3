@@ -21,8 +21,8 @@ import HomePageHeader from '../../../HomePageHeader.vue'
 import TopicFeed from '../../../TopicFeed.vue'
 import TopicFilterBar from '../../../TopicFilterBar.vue'
 import { NO_FILTERS, filterTopicItems, type TopicFilters } from '../../../topicFilters'
-import { loadTopicFeed, type TopicItem } from '../../../topicFeed'
 import { topicTitleFromParam } from '../../../homeRoutes'
+import { useTopicFeedLoad } from '../../../useTopicFeedLoad'
 import { useTopicTabs } from '../../../useTopicTabs'
 
 const { pageTitle } = useConfig()
@@ -33,9 +33,7 @@ const topic = computed(() =>
   topicTitleFromParam((route.params as { title?: string | string[] }).title),
 )
 
-const items = ref<TopicItem[]>([])
-const loading = ref(true)
-const error = ref<string | null>(null)
+const { items, loading, error } = useTopicFeedLoad(topic)
 
 const filters = ref<TopicFilters>({ ...NO_FILTERS })
 const shownItems = computed(() => filterTopicItems(items.value, filters.value))
@@ -45,34 +43,13 @@ function clearFilters(): void {
   filters.value = { show: [], from: [] }
 }
 
+// Opening the URL directly opens its tab too; filters start empty for each topic.
 watch(
   topic,
-  async (title) => {
+  (title) => {
     if (!title) return
     openTopic(title)
-    loading.value = true
-    error.value = null
-    items.value = []
     clearFilters()
-    const feed = loadTopicFeed(title)
-    // Changes and discussions arrive later, below the cards already shown.
-    feed.full
-      .then((all) => {
-        if (title === topic.value) items.value = all
-      })
-      .catch(() => {})
-    try {
-      const loaded = await feed.first
-      if (title !== topic.value) return
-      // `full` lands first for a topic already loaded: keep it.
-      if (!items.value.length) items.value = loaded
-    } catch {
-      if (title !== topic.value) return
-      items.value = []
-      error.value = `Couldn’t load anything about ${title}. Try again later.`
-    } finally {
-      if (title === topic.value) loading.value = false
-    }
   },
   { immediate: true },
 )

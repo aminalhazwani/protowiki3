@@ -7,8 +7,11 @@
  *
  * The search is the shipped `Search` (Codex TypeaheadSearch over Wikipedia's
  * opensearch), so it suggests articles. A pick, or Enter on a suggestion,
- * opens a topic tab for that article (between For You and +) and goes to it.
+ * previews that topic's board in a dialog (`TopicPreviewDialog`). Its one
+ * action, "Pin to Home", opens a topic tab for the article (between For You
+ * and +) and goes to it; closing it any other way pins nothing.
  */
+import { nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CdxButton, CdxIcon } from '@wikimedia/codex'
 import { cdxIconEllipsis } from '@wikimedia/codex-icons'
@@ -21,6 +24,7 @@ import { useConfig } from '@/composables/useConfig'
 import HomeChrome from '../../HomeChrome.vue'
 import HomePageHeader from '../../HomePageHeader.vue'
 import HomeSectionFrame from '../../HomeSectionFrame.vue'
+import TopicPreviewDialog from '../../TopicPreviewDialog.vue'
 import { topicPath } from '../../homeRoutes'
 import { useTopicTabs } from '../../useTopicTabs'
 
@@ -29,15 +33,37 @@ const route = useRoute()
 const router = useRouter()
 const { openTopic } = useTopicTabs()
 
-function openTopicTab(title: string | undefined): void {
+/** The topic being previewed; kept after closing, so the dialog fades out whole. */
+const previewTopic = ref<string | null>(null)
+const previewOpen = ref(false)
+
+function previewTopicFeed(title: string | undefined): void {
   const trimmed = title?.trim()
   if (!trimmed) return
-  openTopic(trimmed)
-  void router.push({ path: topicPath(trimmed), query: route.query })
+  previewTopic.value = trimmed
+  previewOpen.value = true
 }
 
 function onSubmit({ title }: SearchSubmitPayload): void {
-  openTopicTab(title)
+  previewTopicFeed(title)
+}
+
+/** Dismissed with nothing pinned: back to the search, where the preview came from. */
+let pinned = false
+watch(previewOpen, async (isOpen) => {
+  if (isOpen) {
+    pinned = false
+    return
+  }
+  if (pinned) return
+  await nextTick()
+  document.querySelector<HTMLInputElement>('#home-today-search input')?.focus()
+})
+
+function openTopicTab(title: string): void {
+  pinned = true
+  openTopic(title)
+  void router.push({ path: topicPath(title), query: route.query })
 }
 
 /** The placeholder modules, and how many empty cards each shows. */
@@ -58,10 +84,12 @@ const MODULES = [
           <Search
             id="home-today-search"
             placeholder="Search articles"
-            @select="openTopicTab"
+            @select="previewTopicFeed"
             @submit="onSubmit"
           />
         </div>
+
+        <TopicPreviewDialog v-model:open="previewOpen" :topic="previewTopic" @pin="openTopicTab" />
 
         <HomeSectionFrame v-for="module in MODULES" :id="module.id" :key="module.id" :title="module.title">
           <template #actions>
