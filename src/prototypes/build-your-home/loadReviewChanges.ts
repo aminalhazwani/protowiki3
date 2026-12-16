@@ -17,7 +17,9 @@ import {
   type Revision,
   type RevisionDiff,
 } from './fetchRevisions'
+import type { ChangeInWords } from './changeInWords'
 import { readDayCache, utcDayKey, writeDayCache } from './homeCache'
+import { loadChangeInWords } from './loadChangeInWords'
 import { formatAgo } from './relativeTime'
 import { titleKey } from './useHomeSeeds'
 
@@ -46,6 +48,8 @@ export interface ChangeCard {
   chips: ChangeChip[]
   /** Bytes added (+) or removed (−); undefined when the page's first edit or unknown. */
   delta?: number
+  /** The change in words ("Added 2 sentences"), in place of `delta` when the diff could be read. */
+  words?: ChangeInWords
   /** The section the edit was made in, when its summary names one. */
   section?: string
   /** The editor's own words, without the section (may be empty). */
@@ -230,8 +234,8 @@ export async function loadReviewChanges(
   const revisions = (await fetchLatestRevisions(seeds, signal))
     .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
     .slice(0, CHANGE_COUNT)
-  // Descriptions and the previous sizes alongside the review signals; a failed lookup just means none.
-  const [signals, descriptions, parentSizes] = await Promise.all([
+  // Descriptions, previous sizes and changes in words alongside the review signals; a failed lookup just means none.
+  const [signals, descriptions, parentSizes, words] = await Promise.all([
     signalsFor(revisions, signal),
     descriptionsFor(
       revisions.map((r) => r.title),
@@ -244,6 +248,7 @@ export async function loadReviewChanges(
       if (signal.aborted) throw error
       return new Map<number, number>()
     }),
+    loadChangeInWords(revisions, signal),
   ])
 
   return revisions.map((revision, i) => ({
@@ -256,5 +261,6 @@ export async function loadReviewChanges(
     ago: formatAgo(Date.parse(revision.timestamp)),
     chips: chipsFor(revision, signals[i]),
     ...changeDetails(revision, parentSizes),
+    words: words.get(revision.revid),
   }))
 }

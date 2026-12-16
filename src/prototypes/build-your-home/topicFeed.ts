@@ -29,6 +29,7 @@ import {
   type Thread,
 } from './loadActiveDiscussions'
 import { quoteEditSummaryText } from './editSummary'
+import type { ChangeInWords } from './changeInWords'
 import { loadReviewChanges, type ChangeChip } from './loadReviewChanges'
 import {
   ALL_TASK_TEMPLATES,
@@ -75,6 +76,8 @@ export interface TopicItem {
   ago?: string
   /** A change's bytes added (+) or removed (−). */
   delta?: number
+  /** A change in words ("Added 2 sentences"), shown in place of `delta` when there is one. */
+  words?: ChangeInWords
   /** A change's section, shown after the title (`Article →Section`). */
   section?: string
   /** Who made a change: shown by its icon. */
@@ -516,6 +519,7 @@ async function fetchChanges(seeds: string[], signal: AbortSignal): Promise<Topic
     byline: card.user,
     ago: card.ago,
     delta: card.delta,
+    words: card.words,
     section: card.section,
     userKind: card.userKind,
     revid: card.key,

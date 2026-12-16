@@ -56,6 +56,8 @@ import { useConfig } from '@/composables/useConfig'
 import { VISUAL_EDITOR_TEMPLATE_PATH } from '@/composables/webTemplatePaths'
 import { useWikiPrototypeNavigation } from '@/composables/useWikiPrototypeNavigation'
 
+import { changeSizeLabel } from './changeInWords'
+import ChangeSize from './ChangeSize.vue'
 import { ARTICLE_PATH } from './homeRoutes'
 import { cachedImageColor, imageColor, type ImageColor } from './imageColor'
 import { imageFile, type TopicItem, type TopicItemKind } from './topicFeed'
@@ -225,15 +227,14 @@ function chip(item: TopicItem) {
   )
 }
 
-/** "(+176)" in success green, "(−37)" in error red, "(±0)" subtle. */
-function deltaLabel(delta: number): string {
-  if (delta === 0) return '(±0)'
-  return delta > 0 ? `(+${delta})` : `(−${Math.abs(delta)})`
+/** Between a change's size and its summary ("(Added 2 sentences) “…”"). */
+function sizeSeparator(item: TopicItem): string {
+  return item.description && changeSizeLabel(item.words, item.delta) ? ' ' : ''
 }
 
-function deltaClass(delta: number): string {
-  if (delta === 0) return 'topic-feed__delta--neutral'
-  return delta > 0 ? 'topic-feed__delta--added' : 'topic-feed__delta--removed'
+/** A card's description as plain text: a change's size, then the summary. */
+function changeText(item: TopicItem): string {
+  return changeSizeLabel(item.words, item.delta) + sizeSeparator(item) + (item.description ?? '')
 }
 
 /* ── Columns ─────────────────────────────────────────────────────────────── */
@@ -304,7 +305,7 @@ function estimate(item: TopicItem): number {
     2 * 12 +
     2 +
     Math.min(lines(item.title, 8.5), rules.titleLines) * 22 +
-    Math.min(lines(item.description, 7.5), rules.descriptionLines) * 22 +
+    Math.min(lines(changeText(item), 7.5), rules.descriptionLines) * 22 +
     4 +
     22
   )
@@ -482,13 +483,9 @@ function onClick(event: MouseEvent, item: TopicItem): void {
                   }}<template v-if="item.section"> →{{ item.section }}</template></span
                 >
               </template>
-              <template v-if="item.description || item.delta !== undefined" #description>
-                <span
-                  v-if="item.delta !== undefined"
-                  class="topic-feed__delta"
-                  :class="deltaClass(item.delta)"
-                  >{{ deltaLabel(item.delta) }}</span
-                >{{ item.delta !== undefined && item.description ? ' ' : '' }}{{ item.description }}
+              <template v-if="changeText(item)" #description>
+                <ChangeSize :words="item.words" :delta="item.delta" />{{ sizeSeparator(item)
+                }}{{ item.description }}
               </template>
               <template #supporting-text>
                 <span class="topic-feed__supporting">
@@ -645,21 +642,9 @@ function onClick(event: MouseEvent, item: TopicItem): void {
   min-width: 0;
 }
 
-/* A change's description: its byte change, then the editor's own words, in base colour. */
+/* A change's description: its size (`ChangeSize`), then the editor's own words, in base colour. */
 .topic-feed__card--change :deep(.cdx-card__text__description) {
   color: var(--color-base);
-}
-
-.topic-feed__delta--added {
-  color: var(--color-success);
-}
-
-.topic-feed__delta--removed {
-  color: var(--color-error);
-}
-
-.topic-feed__delta--neutral {
-  color: var(--color-subtle);
 }
 
 /*

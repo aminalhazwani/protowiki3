@@ -2,13 +2,16 @@
 /**
  * A module's list of change cards: Codex `CdxCard`s for edits — status chips
  * over the page title, the article's description, the edit summary, then the
- * editor and when. Cards open the diff on Wikipedia in a new tab. While loading
+ * editor and when. The summary leads with how much changed, in words where the
+ * diff could be read (`ChangeSize`), as on topic tabs. Cards open the diff on
+ * Wikipedia in a new tab. While loading
  * it shows flat skeletons of the same shape. As a `feed` (a module's own page)
  * the cards are divider rows.
  */
 import { CdxCard, CdxIcon, CdxInfoChip } from '@wikimedia/codex'
 import { cdxIconUserAvatar } from '@wikimedia/codex-icons'
 
+import ChangeSize from './ChangeSize.vue'
 import type { ChangeCard } from './loadReviewChanges'
 
 defineProps<{
@@ -52,7 +55,11 @@ defineProps<{
           {{ card.titleDescription }}
         </span>
       </template>
-      <template #description>{{ card.summary }}</template>
+      <template #description>
+        <ChangeSize :words="card.words" :delta="card.delta" />{{
+          card.words || card.delta !== undefined ? ' ' : ''
+        }}{{ card.summary }}
+      </template>
       <template #supporting-text>
         <span class="home-change-cards__supporting">
           <span class="home-change-cards__supporting-icon">
