@@ -113,8 +113,10 @@ function onPin(): void {
 
 /*
  * The surface, behind the content: Codex's dialog background, masked by two
- * linear gradients (across and down) intersected, so it is transparent at every
- * edge and solid from `--topic-preview-fade` in, corners included.
+ * gradients (across and down) intersected, so it is transparent at every edge
+ * and solid from `--topic-preview-fade` in, corners included. Each ramp is
+ * eased (smoothstep, 3p² − 2p³, in eighths), so it starts and ends softly
+ * rather than in a visible line.
  */
 .topic-preview-dialog.cdx-dialog::before {
   content: '';
@@ -122,37 +124,53 @@ function onPin(): void {
   inset: 0;
   z-index: -1;
   background-color: var(--background-color-base);
-  -webkit-mask-image:
+  --topic-preview-surface-mask:
     linear-gradient(
       to right,
       transparent,
+      rgb(0 0 0 / 0.043) calc(var(--topic-preview-fade) * 0.125),
+      rgb(0 0 0 / 0.156) calc(var(--topic-preview-fade) * 0.25),
+      rgb(0 0 0 / 0.316) calc(var(--topic-preview-fade) * 0.375),
+      rgb(0 0 0 / 0.5) calc(var(--topic-preview-fade) * 0.5),
+      rgb(0 0 0 / 0.684) calc(var(--topic-preview-fade) * 0.625),
+      rgb(0 0 0 / 0.844) calc(var(--topic-preview-fade) * 0.75),
+      rgb(0 0 0 / 0.957) calc(var(--topic-preview-fade) * 0.875),
       #000 var(--topic-preview-fade),
       #000 calc(100% - var(--topic-preview-fade)),
+      rgb(0 0 0 / 0.957) calc(100% - var(--topic-preview-fade) * 0.875),
+      rgb(0 0 0 / 0.844) calc(100% - var(--topic-preview-fade) * 0.75),
+      rgb(0 0 0 / 0.684) calc(100% - var(--topic-preview-fade) * 0.625),
+      rgb(0 0 0 / 0.5) calc(100% - var(--topic-preview-fade) * 0.5),
+      rgb(0 0 0 / 0.316) calc(100% - var(--topic-preview-fade) * 0.375),
+      rgb(0 0 0 / 0.156) calc(100% - var(--topic-preview-fade) * 0.25),
+      rgb(0 0 0 / 0.043) calc(100% - var(--topic-preview-fade) * 0.125),
       transparent
     ),
     linear-gradient(
       to bottom,
       transparent,
+      rgb(0 0 0 / 0.043) calc(var(--topic-preview-fade) * 0.125),
+      rgb(0 0 0 / 0.156) calc(var(--topic-preview-fade) * 0.25),
+      rgb(0 0 0 / 0.316) calc(var(--topic-preview-fade) * 0.375),
+      rgb(0 0 0 / 0.5) calc(var(--topic-preview-fade) * 0.5),
+      rgb(0 0 0 / 0.684) calc(var(--topic-preview-fade) * 0.625),
+      rgb(0 0 0 / 0.844) calc(var(--topic-preview-fade) * 0.75),
+      rgb(0 0 0 / 0.957) calc(var(--topic-preview-fade) * 0.875),
       #000 var(--topic-preview-fade),
       #000 calc(100% - var(--topic-preview-fade)),
+      rgb(0 0 0 / 0.957) calc(100% - var(--topic-preview-fade) * 0.875),
+      rgb(0 0 0 / 0.844) calc(100% - var(--topic-preview-fade) * 0.75),
+      rgb(0 0 0 / 0.684) calc(100% - var(--topic-preview-fade) * 0.625),
+      rgb(0 0 0 / 0.5) calc(100% - var(--topic-preview-fade) * 0.5),
+      rgb(0 0 0 / 0.316) calc(100% - var(--topic-preview-fade) * 0.375),
+      rgb(0 0 0 / 0.156) calc(100% - var(--topic-preview-fade) * 0.25),
+      rgb(0 0 0 / 0.043) calc(100% - var(--topic-preview-fade) * 0.125),
       transparent
     );
+
+  -webkit-mask-image: var(--topic-preview-surface-mask);
   -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(
-      to right,
-      transparent,
-      #000 var(--topic-preview-fade),
-      #000 calc(100% - var(--topic-preview-fade)),
-      transparent
-    ),
-    linear-gradient(
-      to bottom,
-      transparent,
-      #000 var(--topic-preview-fade),
-      #000 calc(100% - var(--topic-preview-fade)),
-      transparent
-    );
+  mask-image: var(--topic-preview-surface-mask);
   mask-composite: intersect;
 }
 
@@ -188,27 +206,38 @@ function onPin(): void {
 }
 
 /*
- * The board: padded clear of the buttons at rest, and masked so it is gone
- * above each button's outer edge and fades in (out) across it as it scrolls.
+ * The board: padded clear of the buttons at rest, and masked so it fades out,
+ * eased as the surface's edges, from where it turns solid to the dialog's edge,
+ * passing under each button as it scrolls.
  */
 .topic-preview-dialog .cdx-dialog__body {
   flex: 1 1 auto;
   min-height: 0;
   padding: var(--topic-preview-top-zone) var(--topic-preview-fade) var(--topic-preview-bottom-zone);
-  -webkit-mask-image: linear-gradient(
+  --topic-preview-board-mask: linear-gradient(
     to bottom,
-    transparent var(--topic-preview-top-inset),
+    transparent,
+    rgb(0 0 0 / 0.043) calc(var(--topic-preview-top-zone) * 0.125),
+    rgb(0 0 0 / 0.156) calc(var(--topic-preview-top-zone) * 0.25),
+    rgb(0 0 0 / 0.316) calc(var(--topic-preview-top-zone) * 0.375),
+    rgb(0 0 0 / 0.5) calc(var(--topic-preview-top-zone) * 0.5),
+    rgb(0 0 0 / 0.684) calc(var(--topic-preview-top-zone) * 0.625),
+    rgb(0 0 0 / 0.844) calc(var(--topic-preview-top-zone) * 0.75),
+    rgb(0 0 0 / 0.957) calc(var(--topic-preview-top-zone) * 0.875),
     #000 var(--topic-preview-top-zone),
     #000 calc(100% - var(--topic-preview-bottom-zone)),
-    transparent calc(100% - var(--topic-preview-bottom-inset))
+    rgb(0 0 0 / 0.957) calc(100% - var(--topic-preview-bottom-zone) * 0.875),
+    rgb(0 0 0 / 0.844) calc(100% - var(--topic-preview-bottom-zone) * 0.75),
+    rgb(0 0 0 / 0.684) calc(100% - var(--topic-preview-bottom-zone) * 0.625),
+    rgb(0 0 0 / 0.5) calc(100% - var(--topic-preview-bottom-zone) * 0.5),
+    rgb(0 0 0 / 0.316) calc(100% - var(--topic-preview-bottom-zone) * 0.375),
+    rgb(0 0 0 / 0.156) calc(100% - var(--topic-preview-bottom-zone) * 0.25),
+    rgb(0 0 0 / 0.043) calc(100% - var(--topic-preview-bottom-zone) * 0.125),
+    transparent
   );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent var(--topic-preview-top-inset),
-    #000 var(--topic-preview-top-zone),
-    #000 calc(100% - var(--topic-preview-bottom-zone)),
-    transparent calc(100% - var(--topic-preview-bottom-inset))
-  );
+
+  -webkit-mask-image: var(--topic-preview-board-mask);
+  mask-image: var(--topic-preview-board-mask);
 }
 
 /* The topic, truncated past 24rem (Codex's own button cap is 28rem). */
