@@ -10,7 +10,8 @@
  * fades out as it scrolls under the title and the button. The cards float.
  */
 import { computed } from 'vue'
-import { CdxDialog } from '@wikimedia/codex'
+import { CdxButton, CdxDialog, CdxIcon } from '@wikimedia/codex'
+import { cdxIconPushPin } from '@wikimedia/codex-icons'
 
 import TopicFeed from './TopicFeed.vue'
 import { useTopicFeedLoad } from './useTopicFeedLoad'
@@ -37,16 +38,23 @@ function onPin(): void {
 </script>
 
 <template>
-  <CdxDialog
-    v-model:open="open"
-    class="topic-preview-dialog"
-    :title="topic ?? ''"
-    use-close-button
-    :primary-action="{ label: 'Pin to Home', actionType: 'progressive' }"
-    @primary="onPin"
-  >
+  <CdxDialog v-model:open="open" class="topic-preview-dialog" :title="topic ?? ''" use-close-button>
     <TopicFeed v-if="loading || error" :items="[]" :loading="loading" :error="error" />
     <TopicFeed v-else :items="items" />
+
+    <!-- CODEX+ CdxDialog: `primaryAction` takes no icon or size, so the footer slot. -->
+    <template #footer>
+      <CdxButton
+        class="topic-preview-dialog__pin"
+        action="progressive"
+        weight="primary"
+        size="large"
+        @click="onPin"
+      >
+        <CdxIcon :icon="cdxIconPushPin" />
+        Pin to Home
+      </CdxButton>
+    </template>
   </CdxDialog>
 </template>
 
@@ -153,7 +161,8 @@ function onPin(): void {
 }
 
 /* The one action, centred under the board. */
-.topic-preview-dialog .cdx-dialog__footer__actions {
+.topic-preview-dialog .cdx-dialog__footer {
+  display: flex;
   justify-content: center;
 }
 
@@ -177,5 +186,11 @@ function onPin(): void {
 
 [data-skin='mobile'] .topic-preview-dialog .cdx-dialog__footer {
   padding-bottom: var(--spacing-100);
+}
+
+/* As Codex's own footer actions on narrow screens: full width. */
+[data-skin='mobile'] .topic-preview-dialog__pin.cdx-button {
+  flex-grow: 1;
+  max-width: none;
 }
 </style>
