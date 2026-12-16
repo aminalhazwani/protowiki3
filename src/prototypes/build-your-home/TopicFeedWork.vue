@@ -3,8 +3,8 @@
  * A Wikisource text's picture, filling the place a card's thumbnail takes: a
  * book cover, seen from the front, for a whole, long work, or a page with a
  * folded corner for a short text or one part of a work. Which one is
- * `TopicWork.form`, decided in `topicFeed.ts`. The title is on it, so the
- * card's text below names only the author and the source.
+ * `TopicWork.form`, decided in `topicFeed.ts`. Its title and author are on
+ * it, so the card's text below names only the source.
  *
  * Flat, drawn with CSS and Codex tokens. Decorative (`aria-hidden`).
  */
@@ -53,8 +53,8 @@ const coverStyle = computed(() => {
 })
 
 /*
- * The title at body size; one too long for the cover (or the page) ends in an
- * ellipsis on its last whole line.
+ * The title at body size; one too long for the cover (or the page), beside its
+ * byline, ends in an ellipsis on its last whole line.
  */
 const titleEl = ref<HTMLElement | null>(null)
 const clampLines = ref<number | null>(null)
@@ -93,6 +93,11 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect())
 watch(() => [props.title, props.work.form], fit)
 
+/** The author, and for a part the work it's from. */
+const byline = computed(() =>
+  [props.work.author, props.work.partOf && `from ${props.work.partOf}`].filter(Boolean).join(' · '),
+)
+
 /** A page's lines of text, as grey bars: ragged like prose. */
 const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 </script>
@@ -101,10 +106,12 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   <span class="topic-work" :class="`topic-work--${work.form}`" aria-hidden="true">
     <span v-if="work.form === 'book'" class="topic-work__cover" :style="coverStyle">
       <span ref="titleEl" class="topic-work__title" :style="titleStyle">{{ title }}</span>
+      <span v-if="byline" class="topic-work__byline">{{ byline }}</span>
     </span>
 
     <span v-else class="topic-work__page">
       <span ref="titleEl" class="topic-work__title" :style="titleStyle">{{ title }}</span>
+      <span v-if="byline" class="topic-work__byline">{{ byline }}</span>
       <span class="topic-work__lines">
         <span
           v-for="(w, i) in LINES"
@@ -129,14 +136,19 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   font-weight: var(--font-weight-normal);
 }
 
-/* The title in the system sans, at body size, spaced as the cards' own text. */
+/*
+ * The title in the system sans, bold at body size, spaced as the cards' own
+ * text. It may shrink (to its ellipsis) so the byline always shows.
+ */
 .topic-work__title {
   display: -webkit-box;
+  flex: 0 1 auto;
   -webkit-box-orient: vertical;
+  min-height: 0;
   overflow: hidden;
   font-family: var(--font-family-system-sans);
   font-size: var(--font-size-medium);
-  font-weight: var(--font-weight-normal);
+  font-weight: var(--font-weight-bold);
   line-height: var(--line-height-small);
   /* Long words hyphenate; one that still can't fit breaks rather than spill. */
   hyphens: auto;
@@ -144,25 +156,39 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   word-break: normal;
 }
 
+/* The byline: Small style in the system sans, up to two lines. */
+.topic-work__byline {
+  display: -webkit-box;
+  flex-shrink: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-family: var(--font-family-system-sans);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-normal);
+  line-height: var(--line-height-small);
+}
+
 /* ── A book: its front cover, with a spine band ──────────────────────────── */
 
 .topic-work__cover {
   display: flex;
+  flex-direction: column;
+  gap: var(--spacing-50);
   box-sizing: border-box;
   width: 100%;
   aspect-ratio: 3 / 4;
   padding: var(--spacing-150) var(--spacing-100) var(--spacing-100) var(--spacing-125);
   border: var(--border-width-base) var(--border-style-base) var(--topic-work-accent);
   border-left-width: var(--spacing-75);
-  border-radius: var(--border-radius-base);
+  border-radius: 0;
   background-color: var(--topic-work-cover);
   color: var(--topic-work-ink);
 }
 
-/* The cover's whole face, inside its padding, is the title's to fill. */
-.topic-work__cover .topic-work__title {
-  flex: 1 1 auto;
-  min-height: 0;
+/* On a cover, the author at its foot. */
+.topic-work__cover .topic-work__byline {
+  margin-top: auto;
 }
 
 /* ── A document: a page with a folded corner ─────────────────────────────── */
@@ -178,8 +204,7 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   aspect-ratio: 4 / 5;
   padding: var(--spacing-125) var(--spacing-100);
   border: var(--border-width-base) var(--border-style-base) var(--border-color-base);
-  border-radius: var(--border-radius-base);
-  border-top-right-radius: 0;
+  border-radius: 0;
   background-color: var(--background-color-base);
   color: var(--color-base);
   overflow: hidden;
@@ -203,13 +228,16 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 }
 
 /*
- * On a page, the title comes first, clear of the fold, and may take the whole
- * page; the lines fill what's left.
+ * On a page, the title comes first, clear of the fold, the author under it in
+ * subtle grey; the lines fill what's left.
  */
 .topic-work__page .topic-work__title {
-  flex-shrink: 0;
-  max-height: 100%;
   padding-right: calc(var(--topic-work-fold) - var(--spacing-100));
+}
+
+.topic-work__page .topic-work__byline {
+  margin-top: calc(var(--spacing-75) * -1);
+  color: var(--color-subtle);
 }
 
 .topic-work__lines {

@@ -221,7 +221,8 @@ function estimate(item: TopicItem): number {
     2 +
     // A Wikisource text's title is on its cover, not under it.
     (item.work ? 0 : Math.min(lines(item.title, 8.5), rules.titleLines) * 22) +
-    Math.min(lines(item.description, 7.5), rules.descriptionLines) * 22 +
+    // …and its author too.
+    (item.work ? 0 : Math.min(lines(item.description, 7.5), rules.descriptionLines) * 22) +
     4 +
     22
   )
@@ -590,8 +591,8 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 
 /*
  * A Wikisource text: its book or page on top, where the other cards have their
- * picture, then its author and source. The title is on the cover, so the
- * card's own title is for screen readers.
+ * picture, then its source. The title and author are on the cover, so the
+ * card's own title and description are for screen readers.
  */
 .topic-feed__card--work.cdx-card {
   flex-direction: column;
@@ -605,10 +606,7 @@ function onClick(event: MouseEvent, item: TopicItem): void {
   display: block;
 }
 
-.topic-feed__card--work :deep(.cdx-card__text__description) {
-  margin-top: 0;
-}
-
+.topic-feed__card--work :deep(.cdx-card__text__description),
 .topic-feed__visually-hidden {
   position: absolute;
   width: 1px;
