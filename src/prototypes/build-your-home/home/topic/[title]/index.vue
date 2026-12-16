@@ -11,12 +11,12 @@ import { useRoute } from 'vue-router'
 import SpecialPageWrapper from '@/components/SpecialPageWrapper.vue'
 import { useConfig } from '@/composables/useConfig'
 
-import HomeChrome from '../../HomeChrome.vue'
-import HomePageHeader from '../../HomePageHeader.vue'
-import TopicFeed from '../../TopicFeed.vue'
-import { loadTopicFeed, type TopicItem } from '../../topicFeed'
-import { topicTitleFromParam } from '../../homeRoutes'
-import { useTopicTabs } from '../../useTopicTabs'
+import HomeChrome from '../../../HomeChrome.vue'
+import HomePageHeader from '../../../HomePageHeader.vue'
+import TopicFeed from '../../../TopicFeed.vue'
+import { loadTopicFeed, type TopicItem } from '../../../topicFeed'
+import { topicTitleFromParam } from '../../../homeRoutes'
+import { useTopicTabs } from '../../../useTopicTabs'
 
 const { pageTitle } = useConfig()
 const route = useRoute()

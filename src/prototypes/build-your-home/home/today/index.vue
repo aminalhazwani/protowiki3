@@ -18,11 +18,11 @@ import SpecialPageWrapper from '@/components/SpecialPageWrapper.vue'
 import type { SearchSubmitPayload } from '@/components/Search.vue'
 import { useConfig } from '@/composables/useConfig'
 
-import HomeChrome from '../HomeChrome.vue'
-import HomePageHeader from '../HomePageHeader.vue'
-import HomeSectionFrame from '../HomeSectionFrame.vue'
-import { topicPath } from '../homeRoutes'
-import { useTopicTabs } from '../useTopicTabs'
+import HomeChrome from '../../HomeChrome.vue'
+import HomePageHeader from '../../HomePageHeader.vue'
+import HomeSectionFrame from '../../HomeSectionFrame.vue'
+import { topicPath } from '../../homeRoutes'
+import { useTopicTabs } from '../../useTopicTabs'
 
 const { pageTitle } = useConfig()
 const route = useRoute()

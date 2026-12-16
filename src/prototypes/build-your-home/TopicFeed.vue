@@ -24,9 +24,10 @@ import {
   type Icon,
 } from '@wikimedia/codex-icons'
 
-import { ARTICLE_TEMPLATE_PATH, VISUAL_EDITOR_TEMPLATE_PATH } from '@/composables/webTemplatePaths'
+import { VISUAL_EDITOR_TEMPLATE_PATH } from '@/composables/webTemplatePaths'
 import { useWikiPrototypeNavigation } from '@/composables/useWikiPrototypeNavigation'
 
+import { ARTICLE_PATH } from './homeRoutes'
 import type { TopicItem, TopicItemKind } from './topicFeed'
 
 const props = defineProps<{
@@ -134,7 +135,7 @@ const skeletonColumns = computed(() => {
 const { navigateToWikiPrototype, resolveWikiPrototypeUrl } = useWikiPrototypeNavigation()
 
 function target(item: TopicItem): string {
-  return item.kind === 'edit' ? VISUAL_EDITOR_TEMPLATE_PATH : ARTICLE_TEMPLATE_PATH
+  return item.kind === 'edit' ? VISUAL_EDITOR_TEMPLATE_PATH : ARTICLE_PATH
 }
 
 function taskQuery(item: TopicItem) {

@@ -19,6 +19,7 @@ import SettingsPopover from '@/components/settings/SettingsPopover.vue'
 import UserSettingsPanel from '@/components/settings/UserSettingsPanel.vue'
 import { useChromeSearchHandlers } from '@/composables/useChromeSearch'
 import { useConfig } from '@/composables/useConfig'
+import { useChromeUserLink } from '@/composables/useChromeUserLink'
 import { useWordmarkMainPageLink } from '@/composables/useWordmarkMainPageLink'
 import { DEFAULT_CHROME_NAV_TOOLS, type ChromeNavTool } from './headerNavTools'
 import { globalTheme } from '@/theme'
@@ -28,6 +29,8 @@ import Search, { type SearchSubmitPayload } from '../Search.vue'
 
 const chromeSearchHandlers = useChromeSearchHandlers()
 const wordmarkMainPageLink = useWordmarkMainPageLink()
+/** Where the username goes, when a prototype provides one (`provideChromeUserLink`). */
+const userLink = useChromeUserLink()
 
 const { user } = useConfig()
 
@@ -250,6 +253,13 @@ function goToSavedPages(): void {
               Log in
             </a>
           </div>
+          <RouterLink
+            v-else-if="showChromeUsernameLink && userLink"
+            class="vector-chrome-header__text-link vector-chrome-header__username-display"
+            :to="userLink"
+          >
+            {{ trimmedUsername }}
+          </RouterLink>
           <a
             v-else-if="showChromeUsernameLink"
             class="vector-chrome-header__text-link vector-chrome-header__username-display"

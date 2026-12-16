@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * A module's list of article cards: Codex `CdxCard`s with a large thumbnail and a
- * supporting line under the text, opening the article template (or another
+ * supporting line under the text, opening the article in this prototype (or another
  * template, via `to`, such as the Visual Editor for suggested edits). While loading
  * it shows flat skeletons of the same shape, so the cards land without moving
  * the page. As a `feed` (a module's own page) the cards are divider rows, like
@@ -11,8 +11,9 @@ import { computed } from 'vue'
 import { CdxCard, CdxIcon } from '@wikimedia/codex'
 import type { Icon } from '@wikimedia/codex-icons'
 
-import { ARTICLE_TEMPLATE_PATH } from '@/composables/webTemplatePaths'
 import { useWikiPrototypeNavigation } from '@/composables/useWikiPrototypeNavigation'
+
+import { ARTICLE_PATH } from './homeRoutes'
 
 export interface HomeArticleCard {
   title: string
@@ -26,7 +27,7 @@ export interface HomeArticleCard {
 
 const props = defineProps<{
   cards: readonly HomeArticleCard[]
-  /** Template route each card opens with its title; the article template by default. */
+  /** Template route each card opens with its title; this prototype's article page by default. */
   to?: string
   loading?: boolean
   /** Skeletons shown while loading. */
@@ -41,7 +42,7 @@ const props = defineProps<{
 
 const { navigateToWikiPrototype, resolveWikiPrototypeUrl } = useWikiPrototypeNavigation()
 
-const target = computed(() => props.to ?? ARTICLE_TEMPLATE_PATH)
+const target = computed(() => props.to ?? ARTICLE_PATH)
 
 function query(card: HomeArticleCard) {
   return card.task ? { task: card.task } : undefined
