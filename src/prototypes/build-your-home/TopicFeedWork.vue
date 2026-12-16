@@ -53,37 +53,23 @@ const coverStyle = computed(() => {
 })
 
 /*
- * The whole title, as large as fits: it steps down Codex's font sizes (each
- * with its own line height) until it fits on the cover, from extra-extra large
- * (a page's title, above its lines, from large), never below the body size
- * (medium). A title too long even at body size ends in an ellipsis on its last
- * whole line.
+ * The title at body size; one too long for the cover (or the page) ends in an
+ * ellipsis on its last whole line.
  */
-const SIZES = ['xx-large', 'x-large', 'large', 'medium'] as const
-const FIRST_SIZE = { book: 0, document: 2 } as const
-
 const titleEl = ref<HTMLElement | null>(null)
-const size = ref<number>(FIRST_SIZE[props.work.form])
 const clampLines = ref<number | null>(null)
 
-const titleStyle = computed(() => ({
-  '--topic-work-title-size': `var(--font-size-${SIZES[size.value]})`,
-  '--topic-work-title-line': `var(--line-height-${SIZES[size.value]})`,
-  ...(clampLines.value ? { '-webkit-line-clamp': String(clampLines.value) } : {}),
-}))
+const titleStyle = computed(() =>
+  clampLines.value ? { '-webkit-line-clamp': String(clampLines.value) } : {},
+)
 
 const overflows = (el: HTMLElement) => el.scrollHeight > el.clientHeight + 1
 
 async function fit(): Promise<void> {
   clampLines.value = null
-  for (let i = FIRST_SIZE[props.work.form]; i < SIZES.length; i++) {
-    size.value = i
-    await nextTick()
-    const el = titleEl.value
-    if (!el || !el.clientHeight) return
-    if (!overflows(el)) return
-  }
-  const el = titleEl.value!
+  await nextTick()
+  const el = titleEl.value
+  if (!el || !el.clientHeight || !overflows(el)) return
   clampLines.value = Math.max(
     1,
     Math.floor(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
@@ -143,15 +129,15 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   font-weight: var(--font-weight-normal);
 }
 
-/* The title, in the body's sans, at the largest size that fits it whole. */
+/* The title in Body style: sans, medium. */
 .topic-work__title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-family: var(--font-family-base);
-  font-size: var(--topic-work-title-size, var(--font-size-medium));
+  font-size: var(--font-size-medium);
   font-weight: var(--font-weight-normal);
-  line-height: var(--topic-work-title-line, var(--line-height-medium));
+  line-height: var(--line-height-medium);
   /* Long words hyphenate; one that still can't fit breaks rather than spill. */
   hyphens: auto;
   overflow-wrap: break-word;
