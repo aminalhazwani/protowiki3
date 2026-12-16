@@ -156,13 +156,12 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   word-break: normal;
 }
 
-/* The byline: Small style in the system sans, up to two lines. */
+/*
+ * The byline: Small style in the system sans, always whole (the title gives
+ * way to it, then the page's lines).
+ */
 .topic-work__byline {
-  display: -webkit-box;
   flex-shrink: 0;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
   font-family: var(--font-family-system-sans);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-normal);
@@ -252,7 +251,7 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 .topic-work__line {
   flex-shrink: 0;
   height: var(--spacing-35);
-  border-radius: var(--border-radius-pill);
+  border-radius: 0;
   background-color: var(--background-color-interactive);
 }
 </style>
