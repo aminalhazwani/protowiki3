@@ -10,7 +10,10 @@
  *   cards come from, as checkboxes, with "Show N results" and "Clear all".
  *   Changes there apply on "Show".
  *
- * Only options the board has cards for are offered.
+ * The tabs are fixed (every kind of card), so the row can show before the
+ * cards load and the board never moves when they arrive; a tab with no cards
+ * shows the page's "nothing matches" message. The dialog offers only the
+ * projects the board has cards from.
  */
 import { computed, ref, watch } from 'vue'
 import {
@@ -41,13 +44,10 @@ const filters = defineModel<TopicFilters>({ required: true })
 
 const ALL = 'all'
 
-const tabs = computed(() => [
+const TABS = [
   { name: ALL, label: 'All' },
-  ...optionsFor(props.items, SHOW_OPTIONS).map((option) => ({
-    name: option.value,
-    label: option.label,
-  })),
-])
+  ...SHOW_OPTIONS.map((option) => ({ name: option.value, label: option.label })),
+]
 
 /* A tab is the "Show" filter: one value, or none for All. */
 const activeTab = computed<string>({
@@ -97,7 +97,7 @@ function clearDraft(): void {
 <template>
   <div class="topic-filter-bar">
     <CdxTabs v-model:active="activeTab" class="topic-filter-bar__tabs">
-      <CdxTab v-for="tab in tabs" :key="tab.name" :name="tab.name" :label="tab.label">
+      <CdxTab v-for="tab in TABS" :key="tab.name" :name="tab.name" :label="tab.label">
         <slot v-if="activeTab === tab.name" />
       </CdxTab>
     </CdxTabs>

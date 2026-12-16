@@ -382,7 +382,7 @@ function onClick(event: MouseEvent, item: TopicItem): void {
               <template #title>
                 <!-- CODEX+ CdxCard: no slot above the title, so a change's chips lead the title slot. -->
                 <span v-if="chip(item)" class="topic-feed__chips">
-                  <CdxInfoChip :status="chip(item)!.status" :icon="chip(item)!.icon">
+                  <CdxInfoChip :status="chip(item)!.status">
                     {{ chip(item)!.label }}
                   </CdxInfoChip>
                 </span>

@@ -3,16 +3,6 @@
  * review ("High revert risk", "User's first edit"…). Only for readers with pages.
  */
 
-import {
-  cdxIconAlert,
-  cdxIconEditUndo,
-  cdxIconFlag,
-  cdxIconInfo,
-  cdxIconReference,
-  cdxIconUserAdd,
-  type Icon,
-} from '@wikimedia/codex-icons'
-
 import { predictTone } from '@/components/visual-editor/engine/api'
 
 import { fetchReadingListPages } from '../template-saved-pages/fetchReadingListPages'
@@ -31,11 +21,13 @@ import { readDayCache, utcDayKey, writeDayCache } from './homeCache'
 import { formatAgo } from './relativeTime'
 import { titleKey } from './useHomeSeeds'
 
-/** A status pill above a change card's title (`CdxInfoChip`). */
+/**
+ * A status pill above a change card's title (`CdxInfoChip`). No custom icon:
+ * the label says it all. Warning / success chips still get Codex's status icon.
+ */
 export interface ChangeChip {
   label: string
   status: 'subtle' | 'notice' | 'warning' | 'error' | 'success'
-  icon: Icon
 }
 
 /** One reviewable edit, as a change card shows it. */
@@ -89,12 +81,12 @@ interface ReviewSignals {
 const SIGNALS_CACHE_SLOT = 'review-signals-v2'
 
 const FLAG_CHIPS: Record<ReviewFlag, ChangeChip> = {
-  'needs-reference': { label: 'Needs a reference check', status: 'notice', icon: cdxIconReference },
-  tone: { label: 'Tone issue', status: 'warning', icon: cdxIconAlert },
-  'revert-risk': { label: 'High revert risk', status: 'warning', icon: cdxIconAlert },
-  'first-edit': { label: "User's first edit", status: 'success', icon: cdxIconUserAdd },
+  'needs-reference': { label: 'Needs a reference check', status: 'notice' },
+  tone: { label: 'Tone issue', status: 'warning' },
+  'revert-risk': { label: 'High revert risk', status: 'warning' },
+  'first-edit': { label: "User's first edit", status: 'success' },
   // Subtle: the mildest flag, a nudge to look rather than a warning.
-  'needs-review': { label: 'Needs review', status: 'subtle', icon: cdxIconFlag },
+  'needs-review': { label: 'Needs review', status: 'subtle' },
 }
 
 /** Rough visible length of wikitext: link targets, quote marks and tags stripped. */
@@ -195,10 +187,10 @@ async function signalsFor(revisions: Revision[], signal: AbortSignal): Promise<R
 /** Chips in order: reverted, revert risk, major change, then any other flag. */
 function chipsFor(revision: Revision, { flag, major }: ReviewSignals): ChangeChip[] {
   const chips: ChangeChip[] = []
-  if (revision.reverted) chips.push({ label: 'Reverted', status: 'notice', icon: cdxIconEditUndo })
+  if (revision.reverted) chips.push({ label: 'Reverted', status: 'notice' })
   // Already reverted: the risk has played out.
   if (flag === 'revert-risk' && !revision.reverted) chips.push(FLAG_CHIPS[flag])
-  if (major) chips.push({ label: 'Major change', status: 'notice', icon: cdxIconInfo })
+  if (major) chips.push({ label: 'Major change', status: 'notice' })
   if (flag && flag !== 'revert-risk') chips.push(FLAG_CHIPS[flag])
   return chips
 }

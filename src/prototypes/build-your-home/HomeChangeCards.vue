@@ -43,7 +43,6 @@ defineProps<{
             v-for="chip in card.chips"
             :key="chip.label"
             :status="chip.status"
-            :icon="chip.icon"
           >
             {{ chip.label }}
           </CdxInfoChip>

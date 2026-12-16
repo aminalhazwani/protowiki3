@@ -82,9 +82,13 @@ watch(
   <HomeChrome>
     <SpecialPageWrapper :title="null" class="home-topic">
       <HomePageHeader :title="pageTitle" />
-      <!-- Once there are cards, the board is the selected filter tab's panel. -->
-      <TopicFilterBar v-if="!loading && items.length" v-model="filters" :items="items">
-        <CdxMessage v-if="filteredOut" class="home-topic__empty">
+      <!--
+        The filter tabs show at once, the board (skeletons first) as the selected
+        tab's panel, so nothing moves when the cards arrive.
+      -->
+      <TopicFilterBar v-model="filters" :items="items">
+        <TopicFeed v-if="loading || error" :items="[]" :loading="loading" :error="error" />
+        <CdxMessage v-else-if="filteredOut" class="home-topic__empty">
           Nothing on this board matches these filters.
           <CdxButton
             class="home-topic__clear"
@@ -97,7 +101,6 @@ watch(
         </CdxMessage>
         <TopicFeed v-else :items="shownItems" />
       </TopicFilterBar>
-      <TopicFeed v-else :items="items" :loading="loading" :error="error" />
     </SpecialPageWrapper>
   </HomeChrome>
 </template>
