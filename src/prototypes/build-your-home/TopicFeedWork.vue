@@ -133,7 +133,7 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
  * 1 / (cos θ + (height / width) · sin θ).
  */
 .topic-work {
-  --topic-work-tilt: 8deg;
+  --topic-work-tilt: 4deg;
   position: relative;
   display: block;
   margin-bottom: var(--spacing-75);
