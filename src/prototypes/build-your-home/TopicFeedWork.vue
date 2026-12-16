@@ -55,10 +55,11 @@ const coverStyle = computed(() => {
 /*
  * The whole title, as large as fits: it steps down Codex's font sizes (each
  * with its own line height) until it fits on the cover, from extra-extra large
- * (a page's title, above its lines, from large). A title too long even at
- * extra small ends in an ellipsis on its last whole line.
+ * (a page's title, above its lines, from large), never below the body size
+ * (medium). A title too long even at body size ends in an ellipsis on its last
+ * whole line.
  */
-const SIZES = ['xx-large', 'x-large', 'large', 'medium', 'small', 'x-small'] as const
+const SIZES = ['xx-large', 'x-large', 'large', 'medium'] as const
 const FIRST_SIZE = { book: 0, document: 2 } as const
 
 const titleEl = ref<HTMLElement | null>(null)
@@ -142,12 +143,12 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   font-weight: var(--font-weight-normal);
 }
 
-/* The title, as on a title page: serif, at the largest size that fits it whole. */
+/* The title, in the body's sans, at the largest size that fits it whole. */
 .topic-work__title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-family: var(--font-family-serif);
+  font-family: var(--font-family-base);
   font-size: var(--topic-work-title-size, var(--font-size-medium));
   font-weight: var(--font-weight-normal);
   line-height: var(--topic-work-title-line, var(--line-height-medium));
