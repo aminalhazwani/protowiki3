@@ -47,7 +47,7 @@ function onPin(): void {
   <CdxDialog v-model:open="open" class="topic-preview-dialog" :title="topic ?? ''">
     <!-- CODEX+ CdxDialog: its close button is icon-only, at the end; this one names the topic. -->
     <template #header>
-      <CdxButton class="topic-preview-dialog__close" @click="close">
+      <CdxButton class="topic-preview-dialog__close" size="large" @click="close">
         <CdxIcon :icon="cdxIconClose" icon-label="Close" />
         <span class="topic-preview-dialog__close-label">{{ topic }}</span>
       </CdxButton>
@@ -100,6 +100,15 @@ function onPin(): void {
   border-radius: 0;
   background-color: transparent;
   box-shadow: none;
+}
+
+/*
+ * The page behind is blurred, so its own outlines (Today's empty cards) don't
+ * show through the faded edges as a frame. Codex's backdrop colour stays.
+ */
+.cdx-dialog-backdrop:has(> .topic-preview-dialog) {
+  -webkit-backdrop-filter: blur(var(--spacing-50));
+  backdrop-filter: blur(var(--spacing-50));
 }
 
 /*
