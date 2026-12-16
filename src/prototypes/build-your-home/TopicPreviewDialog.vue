@@ -10,7 +10,7 @@
  * The dialog has no frame: its surface (`--background-color-base`, so white or
  * the dark background) dissolves into the page at its edges. The cards float.
  */
-import { computed } from 'vue'
+import { computed, nextTick, watch } from 'vue'
 import { CdxButton, CdxDialog, CdxIcon } from '@wikimedia/codex'
 import { cdxIconClose, cdxIconPushPin } from '@wikimedia/codex-icons'
 
@@ -20,6 +20,11 @@ import { useTopicFeedLoad } from './useTopicFeedLoad'
 const props = defineProps<{
   /** The topic to preview; kept while the dialog fades out. */
   topic: string | null
+  /**
+   * Where focus goes on a dismissal when what had it before is gone or hidden
+   * (a folded search box, a closed search overlay).
+   */
+  returnFocus?: () => HTMLElement | null
 }>()
 
 const emit = defineEmits<{
@@ -31,12 +36,43 @@ const open = defineModel<boolean>('open', { default: false })
 
 const { items, loading, error } = useTopicFeedLoad(computed(() => props.topic))
 
+/*
+ * Dismissed with nothing pinned: focus goes back where it was before the
+ * preview opened (Codex's dialog doesn't), or to `returnFocus()` if that
+ * element is gone or hidden.
+ */
+let returnFocusTo: HTMLElement | null = null
+let pinned = false
+watch(open, async (isOpen) => {
+  if (isOpen) {
+    pinned = false
+    returnFocusTo = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    return
+  }
+  const before = returnFocusTo
+  returnFocusTo = null
+  if (pinned) return
+  await nextTick()
+  const target = isShown(before) ? before : props.returnFocus?.()
+  target?.focus()
+})
+
+function isShown(element: HTMLElement | null): element is HTMLElement {
+  return (
+    !!element &&
+    element !== document.body &&
+    element.isConnected &&
+    element.getClientRects().length > 0
+  )
+}
+
 function close(): void {
   open.value = false
 }
 
 function onPin(): void {
   if (!props.topic) return
+  pinned = true
   emit('pin', props.topic)
   open.value = false
 }
