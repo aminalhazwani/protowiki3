@@ -98,8 +98,8 @@ const byline = computed(() =>
   [props.work.author, props.work.partOf && `from ${props.work.partOf}`].filter(Boolean).join(' · '),
 )
 
-/** A page's lines of text, as grey bars: ragged like prose. */
-const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
+/** A page's text, as grey bars: one paragraph, ragged like prose. */
+const LINES = [100, 94, 98, 90, 96, 62]
 </script>
 
 <template>
