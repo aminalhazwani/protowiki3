@@ -132,7 +132,12 @@ watch(
 
 function overlayStyle(item: TopicItem): Record<string, string> {
   const color = item.kind === 'image' && item.image ? imageColors.value.get(item.image.url) : null
-  return color ? { '--topic-image-overlay': color.background, '--topic-image-text': color.text } : {}
+  if (item.kind !== 'image' || !item.image) return {}
+  return {
+    // Height over width, for the overlay's pull over the picture's bottom quarter.
+    '--topic-card-hw': String(item.image.height / item.image.width),
+    ...(color ? { '--topic-image-overlay': color.background, '--topic-image-text': color.text } : {}),
+  }
 }
 
 type SourceKind = Exclude<TopicItemKind, 'edit' | 'change' | 'discussion'>
@@ -234,22 +239,22 @@ function lines(text: string | undefined, charWidth: number): number {
 }
 
 /**
- * A Commons card: the image's own shape, unless its text (with the fade above
- * it, and a strip of clear picture above that) needs more height.
+ * A Commons card: the image in its own shape, then its text, which rises over
+ * the picture's bottom quarter (by the fade at least) and carries on below.
  */
 function imageEstimate(item: TopicItem): number {
   const rules = PRESENTATION[item.kind]
   const shown = picture(item)!
-  const overlay =
-    48 + // --spacing-300, the fade
+  const image = (columnWidth.value * shown.height) / shown.width
+  const text =
+    32 + // --spacing-200, the fade
     Math.min(lines(item.title, 8.5), rules.titleLines) * 22 +
     Math.min(lines(item.description, 7.5), rules.descriptionLines) * 22 +
     (item.description ? 4 : 0) +
     8 +
     22 +
     12
-  // The border is inside the image's shape, but adds to the text's height.
-  return Math.max((columnWidth.value * shown.height) / shown.width, 2 + 64 + overlay)
+  return image + text - Math.max(32, image / 4)
 }
 
 /** A card's height, near enough to pick the shortest column without measuring. */
@@ -675,53 +680,50 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 
 /*
  * CODEX+ CdxCard: no full-bleed variant. A Commons card is its picture, edge to
- * edge, with the text over its foot. The card keeps the image's shape; when
- * the text needs more room it grows (an aspect-ratio box grows to its content
- * unless it's a scroll container, hence `clip`), keeping a strip of clear
- * picture above the fade (the top padding). Codex's border stays for hover
- * and focus, transparent at rest.
+ * edge and in its own shape, with no border (Codex's corner radius stays; a
+ * focus ring stands in for the border's focus colour). Its text sits on the
+ * image's colour, which carries on below the picture, so the overlay covers
+ * at most the bottom quarter of the image.
  */
 .topic-feed__card--image.cdx-card {
-  box-sizing: border-box;
-  justify-content: flex-end;
-  aspect-ratio: var(--topic-card-ratio);
   overflow: clip;
-  padding: var(--spacing-400) 0 0;
-  background-color: var(--background-color-neutral-subtle);
+  padding: 0;
+  border-width: 0;
+  background-color: var(--topic-image-overlay, var(--background-color-neutral-subtle));
+  transition: background-color var(--transition-duration-medium) var(--transition-timing-function-system);
 }
 
-.topic-feed__card--image.cdx-card:not(:hover, :focus) {
-  border-color: var(--border-color-transparent);
+.topic-feed__card--image.cdx-card:focus-visible {
+  outline: var(--border-width-thick) var(--border-style-base) var(--outline-color-progressive--focus);
+  outline-offset: var(--border-width-thick);
 }
 
 .topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail) {
-  position: absolute;
-  inset: 0;
   margin: 0;
-  width: 100%;
-  height: 100%;
 }
 
 .topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail .cdx-thumbnail__image),
 .topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail .cdx-thumbnail__placeholder) {
-  aspect-ratio: auto;
-  width: 100%;
-  height: 100%;
   border: 0;
   border-radius: 0;
 }
 
 /*
- * The overlay: the image's colour (a neutral Codex background until it's
- * known), fading in from transparent over --spacing-300 so it grows out of the
- * picture. The colour sits on a masked layer behind the text, so the text
- * itself isn't faded, and it can ease from neutral to the image's colour.
+ * The overlay: full width (Codex aligns a card's parts to the start), pulled
+ * up over the picture by a quarter of the image's height (a vertical margin's
+ * percentage is of the card's width, hence × height / width), or by the fade at
+ * least, on very wide images. Its colour fades in from transparent over
+ * --spacing-200, so it grows out of the picture; it sits on a masked layer
+ * behind the text, so the text isn't faded and the colour can ease in from
+ * the neutral background.
  */
 .topic-feed__card--image :deep(.cdx-card__text) {
   position: relative;
   isolation: isolate;
+  align-self: stretch;
   flex-grow: 0;
-  padding: var(--spacing-300) var(--spacing-75) var(--spacing-75);
+  margin-top: min(calc(var(--topic-card-hw) * -25%), calc(-1 * var(--spacing-200)));
+  padding: var(--spacing-200) var(--spacing-75) var(--spacing-75);
 }
 
 .topic-feed__card--image :deep(.cdx-card__text)::before {
@@ -730,7 +732,7 @@ function onClick(event: MouseEvent, item: TopicItem): void {
   inset: 0;
   z-index: -1;
   background-color: var(--topic-image-overlay, var(--background-color-neutral-subtle));
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--spacing-300));
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--spacing-200));
   transition: background-color var(--transition-duration-medium) var(--transition-timing-function-system);
 }
 
