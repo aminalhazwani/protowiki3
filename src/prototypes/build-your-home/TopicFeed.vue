@@ -40,6 +40,7 @@ import {
   cdxIconLogoWikipedia,
   cdxIconLogoWikiquote,
   cdxIconLogoWikisource,
+  cdxIconQuotes,
   cdxIconSpeechBubbles,
   cdxIconUserAnonymous,
   cdxIconUserAvatar,
@@ -74,15 +75,16 @@ interface Presentation {
 
 /**
  * After Wikitab's card primitives (PR 66, `wikitabCardPresentation.json`), in
- * portrait: titles 2 lines, descriptions 2 (4 for quotes, whose description is
- * the quote). Text-only kinds never show a picture.
+ * portrait: titles 2 lines (4 for quotes, whose title is the quote),
+ * descriptions 2. Text-only kinds never show a picture.
  */
 const PRESENTATION: Record<TopicItemKind, Presentation> = {
   read: { titleLines: 2, descriptionLines: 2, picture: 'optional' },
   edit: { titleLines: 2, descriptionLines: 2, picture: 'optional' },
   image: { titleLines: 2, descriptionLines: 4, picture: 'optional' },
   recipe: { titleLines: 2, descriptionLines: 2, picture: 'optional' },
-  quote: { titleLines: 2, descriptionLines: 4, picture: 'none' },
+  // The quote is the title (4 lines); the speaker under it (1).
+  quote: { titleLines: 4, descriptionLines: 1, picture: 'none' },
   text: { titleLines: 2, descriptionLines: 2, picture: 'none' },
   change: { titleLines: 2, descriptionLines: 2, picture: 'none' },
   discussion: { titleLines: 2, descriptionLines: 2, picture: 'none' },
@@ -208,6 +210,8 @@ function estimate(item: TopicItem): number {
   return (
     image +
     (chip(item) ? 32 : 0) +
+    // A quote's icon sits on its own row above the text.
+    (item.kind === 'quote' ? 26 : 0) +
     2 * 12 +
     2 +
     Math.min(lines(item.title, 8.5), rules.titleLines) * 22 +
@@ -276,6 +280,12 @@ function menuItems(item: TopicItem): MenuButtonItemData[] {
   }
   items.push({ value: 'hide', label: 'Hide', icon: cdxIconEyeClosed })
   return items
+}
+
+/** The ⋯ button's name: a quote's title is the whole quote, so it goes by its speaker. */
+function menuLabel(item: TopicItem): string {
+  if (item.kind === 'quote') return `More options for the quote by ${item.description}`
+  return `More options for ${item.title}`
 }
 
 /* Hidden for this view of the board; the stub keeps the card's slot. */
@@ -358,12 +368,14 @@ function onClick(event: MouseEvent, item: TopicItem): void {
               :class="{
                 'topic-feed__card--edit': item.kind === 'edit',
                 'topic-feed__card--change': item.kind === 'change',
+                'topic-feed__card--quote': item.kind === 'quote',
               }"
               :style="clampStyle(item)"
               :url="url(item)"
               :target="item.pageTitle ? undefined : '_blank'"
               :rel="item.pageTitle ? undefined : 'noopener'"
               :thumbnail="picture(item) ? { url: picture(item)!.url } : null"
+              :icon="item.kind === 'quote' ? cdxIconQuotes : undefined"
               thumbnail-position="block-start"
               @click="onClick($event, item)"
             >
@@ -404,7 +416,7 @@ function onClick(event: MouseEvent, item: TopicItem): void {
               :menu-items="menuItems(item)"
               :weight="picture(item) ? 'normal' : 'quiet'"
               :selected="null"
-              :aria-label="`More options for ${item.title}`"
+              :aria-label="menuLabel(item)"
               @update:selected="onMenuSelect(item, $event)"
             >
               <CdxIcon :icon="cdxIconEllipsis" size="small" />
@@ -454,26 +466,22 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 }
 
 /*
- * Over the picture's top corner (a framed button, so it reads on any image),
- * or, on a card without one, at the title's end (quiet; the title leaves room).
- * On Vector it shows on hover or focus, and while its menu is open; on touch
- * (Minerva) always.
+ * Out of the flow, so the card's text keeps its full width; 8px from the
+ * card's top-right corner on every card. Over a picture (it overlaps its
+ * corner) it's a framed button, so it reads on any image; over text it's
+ * quiet, on the card's own background so the words under it don't show
+ * through. On Vector it shows on hover or focus, and while its menu is open;
+ * on touch (Minerva) always.
  */
-/* 8px in from the picture's corner (the card's 1px border and 12px padding, plus 8px). */
 .topic-feed__menu {
   position: absolute;
-  top: calc(var(--border-width-base) + var(--spacing-75) + var(--spacing-50));
-  right: calc(var(--border-width-base) + var(--spacing-75) + var(--spacing-50));
+  top: var(--spacing-50);
+  right: var(--spacing-50);
   z-index: 1;
 }
 
-.topic-feed__item--text .topic-feed__menu {
-  top: var(--spacing-50);
-  right: var(--spacing-50);
-}
-
-.topic-feed__item--text :deep(.cdx-card__text__title) {
-  padding-inline-end: var(--spacing-200);
+.topic-feed__item--text .topic-feed__menu :deep(.cdx-button:not(:hover):not(:active)) {
+  background-color: var(--background-color-base);
 }
 
 [data-skin='desktop'] .topic-feed__menu {
@@ -544,6 +552,28 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 }
 
 .topic-feed__delta--neutral {
+  color: var(--color-subtle);
+}
+
+/*
+ * A quote: Codex's card icon on its own row at the top, so the quote takes the
+ * card's full width; the quote in regular base-coloured text, the speaker
+ * under it in subtle grey (Codex's description colour).
+ */
+.topic-feed__card--quote.cdx-card {
+  flex-direction: column;
+}
+
+.topic-feed__card--quote :deep(.cdx-card__icon) {
+  margin: 0 0 var(--spacing-25);
+}
+
+.topic-feed__card--quote :deep(.cdx-card__text__title) {
+  font-weight: var(--font-weight-normal);
+  color: var(--color-base);
+}
+
+.topic-feed__card--quote :deep(.cdx-card__text__description) {
   color: var(--color-subtle);
 }
 

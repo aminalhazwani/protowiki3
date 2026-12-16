@@ -338,12 +338,46 @@ const WIKIQUOTE = 'en.wikiquote.org'
 /** Sections after the quotes: cast lists, links and sources, not quotes. */
 const END_SECTIONS = /^(cast|see also|external links|references|sources|further reading|notes)$/i
 
+interface WikiquoteQuote {
+  text: string
+  /** Who said it, from the source line under the quote, when that starts with a name. */
+  speaker?: string
+}
+
+/**
+ * A person's name: 2 to 4 capitalised words, one short particle allowed
+ * between them (`Frank Gehry`, `Vincent van Gogh`). Nothing like "As quoted
+ * in", a date, or a title starting "The" (a newspaper, a book).
+ */
+const PERSON_NAME = /^[A-Z][\p{L}.'’-]+(?: (?:[a-z]{2,3} )?[A-Z][\p{L}.'’-]+){1,3}$/u
+
+const isName = (text: string) => PERSON_NAME.test(text) && !/^The /.test(text)
+
+/**
+ * The speaker in a quote's source line, if it names one: the link it starts
+ * with ("[[George W. Bush]] in his address…"), else its text up to the first
+ * comma ("Frank Gehry, in an interview…").
+ */
+function speakerFrom(sourceLine: Element | null): string | undefined {
+  if (!sourceLine) return undefined
+  const lead = sourceLine.firstElementChild
+  const leadText = lead?.textContent?.trim() ?? ''
+  const startsWithLead =
+    lead?.matches('a:not(.external)') &&
+    (sourceLine.textContent ?? '').replace(/^[\s~—–-]+/, '').startsWith(leadText)
+  if (startsWithLead && isName(leadText)) return leadText
+  const text = (sourceLine.textContent ?? '').replace(/\s+/g, ' ').trim()
+  const first = text.replace(/^[\s~—–-]+/, '').split(/[,(;:]/)[0].trim()
+  return isName(first) ? first : undefined
+}
+
 /**
  * A page's top-level quotes: each list item's own text, without its nested
  * source lines, up to the closing sections. Items linking off-wiki are
- * citations or links, not quotes.
+ * citations or links, not quotes. On a theme page ("Building") the speaker is
+ * in the source line, so it comes along when it names a person.
  */
-function quotesFrom(html: string): string[] {
+function quotesFrom(html: string): WikiquoteQuote[] {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const root = doc.querySelector('.mw-parser-output')
   if (!root) return []
@@ -353,13 +387,16 @@ function quotesFrom(html: string): string[] {
     if (heading && END_SECTIONS.test(heading)) break
     if (child.tagName === 'UL') lists.push(child)
   }
-  const quotes: string[] = []
+  const quotes: WikiquoteQuote[] = []
   for (const li of lists.flatMap((ul) => [...ul.querySelectorAll(':scope > li')])) {
     if (li.querySelector(':scope > a.external')) continue
+    const sourceLine = li.querySelector(':scope > ul > li, :scope > dl > dd')
     const copy = li.cloneNode(true) as Element
-    copy.querySelectorAll('ul, ol, sup, .reference').forEach((el) => el.remove())
+    copy.querySelectorAll('ul, ol, dl, sup, .reference').forEach((el) => el.remove())
     const text = (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
-    if (text.length >= 60 && text.length <= 220) quotes.push(text)
+    if (text.length >= 60 && text.length <= 220) {
+      quotes.push({ text, speaker: speakerFrom(sourceLine) })
+    }
   }
   return quotes
 }
@@ -386,17 +423,17 @@ async function fetchQuotes(topic: string, signal: AbortSignal): Promise<TopicIte
     if (result.status !== 'fulfilled') continue
     const { page, quotes } = result.value
     // Quotes naming the topic first, then the page's opening ones.
-    const ranked = [
-      ...quotes.filter((q) => q.toLowerCase().includes(word)),
-      ...quotes.filter((q) => !q.toLowerCase().includes(word)),
-    ]
+    const names = (q: WikiquoteQuote) => q.text.toLowerCase().includes(word)
+    const ranked = [...quotes.filter(names), ...quotes.filter((q) => !names(q))]
     for (const quote of ranked.slice(0, 2)) {
       items.push({
-        key: `quote:${page}:${quote.slice(0, 40)}`,
+        key: `quote:${page}:${quote.text.slice(0, 40)}`,
         kind: 'quote',
-        // The speaker as the title, the quote as regular text under it.
-        title: page,
-        description: `“${quote.replace(/^["“]|["”]$/g, '')}”`,
+        // As Lu's Wikitab quote card: the quote is the title (the card's quotes
+        // icon marks it, so no quotation marks), the speaker under it: named in
+        // the source line on a theme page, else the page (a person's).
+        title: quote.text.replace(/^["“]|["”]$/g, '').trim(),
+        description: quote.speaker ?? page,
         externalUrl: wikiUrl(WIKIQUOTE, page),
       })
     }
