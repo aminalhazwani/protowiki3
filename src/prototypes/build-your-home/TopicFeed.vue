@@ -713,7 +713,10 @@ function onClick(event: MouseEvent, item: TopicItem): void {
  * up over the picture by a quarter of the image's height (a vertical margin's
  * percentage is of the card's width, hence × height / width), or by the fade at
  * least, on very wide images. Its colour fades in from transparent over
- * --spacing-200, so it grows out of the picture; it sits on a masked layer
+ * --spacing-400, so it grows out of the picture: an eased fade (an ease-in-out
+ * sine in eleven stops, after Andreas Larsen's "easing gradients"), so it has
+ * no visible edge where a linear one starts and stops; half of it is above
+ * the text box, a near-invisible tail over the picture. It sits on a masked layer
  * behind the text, so the text isn't faded and the colour can ease in from
  * the neutral background.
  */
@@ -729,10 +732,24 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 .topic-feed__card--image :deep(.cdx-card__text)::before {
   content: '';
   position: absolute;
-  inset: 0;
+  /* The fade's top half rises above the text box, over the picture. */
+  inset: calc(-1 * var(--spacing-200)) 0 0;
   z-index: -1;
   background-color: var(--topic-image-overlay, var(--background-color-neutral-subtle));
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--spacing-200));
+  mask-image: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 0.000) calc(var(--spacing-400) * 0),
+    rgb(0 0 0 / 0.024) calc(var(--spacing-400) * 0.1),
+    rgb(0 0 0 / 0.095) calc(var(--spacing-400) * 0.2),
+    rgb(0 0 0 / 0.206) calc(var(--spacing-400) * 0.3),
+    rgb(0 0 0 / 0.345) calc(var(--spacing-400) * 0.4),
+    rgb(0 0 0 / 0.500) calc(var(--spacing-400) * 0.5),
+    rgb(0 0 0 / 0.655) calc(var(--spacing-400) * 0.6),
+    rgb(0 0 0 / 0.794) calc(var(--spacing-400) * 0.7),
+    rgb(0 0 0 / 0.905) calc(var(--spacing-400) * 0.8),
+    rgb(0 0 0 / 0.976) calc(var(--spacing-400) * 0.9),
+    rgb(0 0 0 / 1.000) calc(var(--spacing-400) * 1)
+  );
   transition: background-color var(--transition-duration-medium) var(--transition-timing-function-system);
 }
 
