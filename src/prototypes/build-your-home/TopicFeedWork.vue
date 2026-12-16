@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * A Wikisource text's picture, in the place a card's thumbnail takes: a book
- * cover, seen from the front, for a whole, long work, or a page with a folded
- * corner for a short text or one part of a work. Which one is
+ * A Wikisource text's picture, filling the place a card's thumbnail takes: a
+ * book cover, seen from the front, for a whole, long work, or a page with a
+ * folded corner for a short text or one part of a work. Which one is
  * `TopicWork.form`, decided in `topicFeed.ts`. Only the title is on it; the
  * card's text below names the work, its author and its source.
  *
@@ -53,15 +53,16 @@ const coverStyle = computed(() => {
 })
 
 /*
- * The whole title, as large as fits: it starts at Codex's medium size and
- * steps down through small and extra small (each with its own line height)
- * until it fits on the cover or the page's head. A title too long even at the
- * smallest size ends in an ellipsis on its last whole line.
+ * The whole title, as large as fits: it steps down Codex's font sizes (each
+ * with its own line height) until it fits on the cover, from extra-extra large
+ * (a page's title, above its lines, from large). A title too long even at
+ * extra small ends in an ellipsis on its last whole line.
  */
-const SIZES = ['medium', 'small', 'x-small'] as const
+const SIZES = ['xx-large', 'x-large', 'large', 'medium', 'small', 'x-small'] as const
+const FIRST_SIZE = { book: 0, document: 2 } as const
 
 const titleEl = ref<HTMLElement | null>(null)
-const size = ref(0)
+const size = ref<number>(FIRST_SIZE[props.work.form])
 const clampLines = ref<number | null>(null)
 
 const titleStyle = computed(() => ({
@@ -74,7 +75,7 @@ const overflows = (el: HTMLElement) => el.scrollHeight > el.clientHeight + 1
 
 async function fit(): Promise<void> {
   clampLines.value = null
-  for (let i = 0; i < SIZES.length; i++) {
+  for (let i = FIRST_SIZE[props.work.form]; i < SIZES.length; i++) {
     size.value = i
     await nextTick()
     const el = titleEl.value
@@ -103,7 +104,7 @@ onMounted(() => {
   observer.observe(box)
 })
 onBeforeUnmount(() => observer?.disconnect())
-watch(() => props.title, fit)
+watch(() => [props.title, props.work.form], fit)
 
 /** A page's lines of text, as grey bars: ragged like prose. */
 const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
@@ -131,26 +132,17 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 
 <style scoped>
 /*
- * As Codex's thumbnail placeholder: a subtle field with a hairline border,
- * square, so the board can place the card without measuring (see `estimate`).
+ * The cover or page is the card's picture: its full width, in a fixed shape
+ * (a book 3:4, a page 4:5) so the board can place the card without measuring
+ * (see `estimate` in TopicFeed.vue).
  */
 .topic-work {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  aspect-ratio: 1;
+  display: block;
   margin-bottom: var(--spacing-75);
-  border: var(--border-width-base) var(--border-style-base) var(--border-color-subtle);
-  border-radius: var(--border-radius-base);
-  background-color: var(--background-color-interactive-subtle);
   font-weight: var(--font-weight-normal);
 }
 
-/*
- * The title, as on a title page: Block quote style (serif, medium), stepped
- * down to small or extra small (size with its line height) when it's long.
- */
+/* The title, as on a title page: serif, at the largest size that fits it whole. */
 .topic-work__title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -170,11 +162,11 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 .topic-work__cover {
   display: flex;
   box-sizing: border-box;
-  height: 84%;
+  width: 100%;
   aspect-ratio: 3 / 4;
-  padding: var(--spacing-75) var(--spacing-50) var(--spacing-75) var(--spacing-75);
+  padding: var(--spacing-150) var(--spacing-100) var(--spacing-100) var(--spacing-125);
   border: var(--border-width-base) var(--border-style-base) var(--topic-work-accent);
-  border-left-width: var(--spacing-50);
+  border-left-width: var(--spacing-75);
   border-radius: var(--border-radius-base);
   background-color: var(--topic-work-cover);
   color: var(--topic-work-ink);
@@ -193,11 +185,11 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-75);
+  gap: var(--spacing-100);
   box-sizing: border-box;
-  height: 84%;
-  aspect-ratio: 3 / 4;
-  padding: var(--spacing-75);
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  padding: var(--spacing-125) var(--spacing-100);
   border: var(--border-width-base) var(--border-style-base) var(--border-color-base);
   border-radius: var(--border-radius-base);
   border-top-right-radius: 0;
@@ -206,7 +198,7 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   overflow: hidden;
 }
 
-/* The fold: the corner turned down, a triangle cut across by its crease. */
+/* The fold: the corner turned down (the card shows past it), cut across by its crease. */
 .topic-work__page::after {
   content: '';
   position: absolute;
@@ -218,7 +210,7 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   border-left: var(--border-width-base) var(--border-style-base) var(--border-color-base);
   background-image: linear-gradient(
     to bottom left,
-    var(--background-color-interactive-subtle) 50%,
+    var(--background-color-base) 50%,
     var(--background-color-interactive) 50%
   );
 }
@@ -230,7 +222,7 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 .topic-work__page .topic-work__title {
   flex-shrink: 0;
   max-height: 100%;
-  padding-right: calc(var(--topic-work-fold) - var(--spacing-75));
+  padding-right: calc(var(--topic-work-fold) - var(--spacing-100));
 }
 
 .topic-work__lines {

@@ -207,8 +207,10 @@ function lines(text: string | undefined, charWidth: number): number {
 function estimate(item: TopicItem): number {
   const rules = PRESENTATION[item.kind]
   const shown = picture(item)
-  // A Wikisource text's book or page: square, the card's inner width.
-  const work = item.work ? columnWidth.value - 2 * 12 - 2 + 12 : 0
+  // A Wikisource text's book (3:4) or page (4:5), the card's inner width (TopicFeedWork.vue).
+  const work = item.work
+    ? (columnWidth.value - 2 * 12 - 2) * (item.work.form === 'book' ? 4 / 3 : 5 / 4) + 12
+    : 0
   const image = shown ? (columnWidth.value * shown.height) / shown.width + 12 : work
   return (
     image +
