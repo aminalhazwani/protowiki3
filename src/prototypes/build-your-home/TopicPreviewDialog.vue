@@ -2,16 +2,17 @@
 /**
  * Today's topic preview: a near full-screen `CdxDialog` showing the board a
  * topic tab would show (`TopicFeed`, loaded as the tab loads it), before the
- * topic is pinned. One action, pinned at the bottom: "Pin to Home". Escape,
- * the close button or a click outside closes it with nothing pinned.
+ * topic is pinned. Two buttons float over the board, which fades out under
+ * them as it scrolls: at the top, centred, a neutral one named for the topic
+ * with a close icon at its start, which closes the preview; at the bottom,
+ * "Pin to Home". Escape and a click outside close it too, with nothing pinned.
  *
  * The dialog has no frame: its surface (`--background-color-base`, so white or
- * the dark background) dissolves into the page at its edges, and the board
- * fades out as it scrolls under the title and the button. The cards float.
+ * the dark background) dissolves into the page at its edges. The cards float.
  */
 import { computed } from 'vue'
 import { CdxButton, CdxDialog, CdxIcon } from '@wikimedia/codex'
-import { cdxIconPushPin } from '@wikimedia/codex-icons'
+import { cdxIconClose, cdxIconPushPin } from '@wikimedia/codex-icons'
 
 import TopicFeed from './TopicFeed.vue'
 import { useTopicFeedLoad } from './useTopicFeedLoad'
@@ -30,6 +31,10 @@ const open = defineModel<boolean>('open', { default: false })
 
 const { items, loading, error } = useTopicFeedLoad(computed(() => props.topic))
 
+function close(): void {
+  open.value = false
+}
+
 function onPin(): void {
   if (!props.topic) return
   emit('pin', props.topic)
@@ -38,7 +43,16 @@ function onPin(): void {
 </script>
 
 <template>
-  <CdxDialog v-model:open="open" class="topic-preview-dialog" :title="topic ?? ''" use-close-button>
+  <!-- With the header slot, Codex names the dialog by `title` (`aria-label`). -->
+  <CdxDialog v-model:open="open" class="topic-preview-dialog" :title="topic ?? ''">
+    <!-- CODEX+ CdxDialog: its close button is icon-only, at the end; this one names the topic. -->
+    <template #header>
+      <CdxButton class="topic-preview-dialog__close" @click="close">
+        <CdxIcon :icon="cdxIconClose" icon-label="Close" />
+        <span class="topic-preview-dialog__close-label">{{ topic }}</span>
+      </CdxButton>
+    </template>
+
     <TopicFeed v-if="loading || error" :items="[]" :loading="loading" :error="error" />
     <TopicFeed v-else :items="items" />
 
@@ -60,7 +74,7 @@ function onPin(): void {
 
 <!--
   Unscoped: CdxDialog is teleported, so a scoped selector can't reach its root.
-  Only the delta from Codex's dialog: size, frame, padding, dividers.
+  Only the delta from Codex's dialog: size, frame, floating header and footer.
 -->
 <style>
 .topic-preview-dialog.cdx-dialog {
@@ -69,6 +83,12 @@ function onPin(): void {
    * than Codex's largest spacing token, so a size token.
    */
   --topic-preview-fade: var(--size-600);
+  /* Each floating button's distance from its edge. */
+  --topic-preview-top-inset: var(--spacing-300);
+  --topic-preview-bottom-inset: var(--spacing-300);
+  /* Where the board turns solid: below the close button, above Pin to Home. */
+  --topic-preview-top-zone: var(--size-800);
+  --topic-preview-bottom-zone: var(--size-800);
 
   position: relative;
   isolation: isolate;
@@ -127,51 +147,79 @@ function onPin(): void {
   mask-composite: intersect;
 }
 
-/* No dividers, even when the board scrolls: the board's own fade stands in. */
+/*
+ * The header and footer float over the board, which scrolls the dialog's whole
+ * height. No dividers: the board fades out under them instead.
+ */
 .topic-preview-dialog .cdx-dialog__header,
 .topic-preview-dialog .cdx-dialog__footer {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
   border: 0;
+  /* Clicks between the buttons reach the board. */
+  pointer-events: none;
+}
+
+.topic-preview-dialog .cdx-dialog__header > *,
+.topic-preview-dialog .cdx-dialog__footer > * {
+  pointer-events: auto;
 }
 
 .topic-preview-dialog .cdx-dialog__header {
-  padding: var(--spacing-300) var(--topic-preview-fade) 0;
+  top: 0;
+  padding: var(--topic-preview-top-inset) var(--topic-preview-fade) 0;
+}
+
+.topic-preview-dialog .cdx-dialog__footer {
+  bottom: 0;
+  padding: 0 var(--topic-preview-fade) var(--topic-preview-bottom-inset);
 }
 
 /*
- * The board fades out at the top and bottom as it scrolls under the title and
- * the button; padded by as much, so nothing is faded at rest.
+ * The board: padded clear of the buttons at rest, and masked so it is gone
+ * above each button's outer edge and fades in (out) across it as it scrolls.
  */
 .topic-preview-dialog .cdx-dialog__body {
-  padding: var(--spacing-150) var(--topic-preview-fade);
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: var(--topic-preview-top-zone) var(--topic-preview-fade) var(--topic-preview-bottom-zone);
   -webkit-mask-image: linear-gradient(
     to bottom,
-    transparent,
-    #000 var(--spacing-150),
-    #000 calc(100% - var(--spacing-150)),
-    transparent
+    transparent var(--topic-preview-top-inset),
+    #000 var(--topic-preview-top-zone),
+    #000 calc(100% - var(--topic-preview-bottom-zone)),
+    transparent calc(100% - var(--topic-preview-bottom-inset))
   );
   mask-image: linear-gradient(
     to bottom,
-    transparent,
-    #000 var(--spacing-150),
-    #000 calc(100% - var(--spacing-150)),
-    transparent
+    transparent var(--topic-preview-top-inset),
+    #000 var(--topic-preview-top-zone),
+    #000 calc(100% - var(--topic-preview-bottom-zone)),
+    transparent calc(100% - var(--topic-preview-bottom-inset))
   );
 }
 
-.topic-preview-dialog .cdx-dialog__footer {
-  padding: 0 var(--topic-preview-fade) var(--spacing-300);
+/* The topic, truncated past 24rem (Codex's own button cap is 28rem). */
+.topic-preview-dialog__close.cdx-button {
+  max-width: min(var(--size-2400), 100%);
 }
 
-/* The one action, centred under the board. */
-.topic-preview-dialog .cdx-dialog__footer {
-  display: flex;
-  justify-content: center;
+.topic-preview-dialog__close-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Minerva widths: simply full screen, the surface solid to the edges. */
 [data-skin='mobile'] .topic-preview-dialog.cdx-dialog {
   --topic-preview-fade: var(--spacing-100);
+  --topic-preview-top-inset: var(--spacing-75);
+  --topic-preview-bottom-inset: var(--spacing-100);
+  --topic-preview-top-zone: var(--size-600);
 
   width: 100vw;
   height: 100vh;
@@ -181,14 +229,6 @@ function onPin(): void {
 [data-skin='mobile'] .topic-preview-dialog.cdx-dialog::before {
   -webkit-mask-image: none;
   mask-image: none;
-}
-
-[data-skin='mobile'] .topic-preview-dialog .cdx-dialog__header {
-  padding-top: var(--spacing-75);
-}
-
-[data-skin='mobile'] .topic-preview-dialog .cdx-dialog__footer {
-  padding-bottom: var(--spacing-100);
 }
 
 /* As Codex's own footer actions on narrow screens: full width. */
