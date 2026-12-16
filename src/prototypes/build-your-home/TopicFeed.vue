@@ -9,10 +9,31 @@
  * the columns get Pinterest's staggered rhythm. Articles and suggested edits
  * open in the prototype; items from other projects open on their wiki, in a new
  * tab.
+ *
+ * Each kind follows fixed rules (`PRESENTATION`, after the Wikitab card
+ * primitives): how many lines its title and description may take, and whether
+ * it shows a picture. Each card has a ⋯ menu (`CdxMenuButton`): save the
+ * article to the reading list, or hide the card (it leaves a "Hidden · Undo"
+ * stub in its place, so the board doesn't reshuffle).
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { CdxCard, CdxIcon, CdxInfoChip, CdxMessage } from '@wikimedia/codex'
 import {
+  CdxButton,
+  CdxCard,
+  CdxIcon,
+  CdxInfoChip,
+  CdxMenuButton,
+  CdxMessage,
+  type MenuButtonItemData,
+} from '@wikimedia/codex'
+import {
+  cdxIconBookmark,
+  cdxIconBookmarkOutline,
+  cdxIconCheck,
+  cdxIconEllipsis,
+  cdxIconHeart,
+  cdxIconHeartOutline,
+  cdxIconEyeClosed,
   cdxIconLightbulb,
   cdxIconLogoWikibooks,
   cdxIconLogoWikimediaCommons,
@@ -20,10 +41,14 @@ import {
   cdxIconLogoWikiquote,
   cdxIconLogoWikisource,
   cdxIconSpeechBubbles,
+  cdxIconUserAnonymous,
   cdxIconUserAvatar,
+  cdxIconUserTemporary,
   type Icon,
 } from '@wikimedia/codex-icons'
 
+import { normalizeWikiPageTitleInput } from '@/config'
+import { useConfig } from '@/composables/useConfig'
 import { VISUAL_EDITOR_TEMPLATE_PATH } from '@/composables/webTemplatePaths'
 import { useWikiPrototypeNavigation } from '@/composables/useWikiPrototypeNavigation'
 
@@ -35,6 +60,47 @@ const props = defineProps<{
   loading?: boolean
   error?: string | null
 }>()
+
+/* ── Rules per kind ──────────────────────────────────────────────────────── */
+
+interface Presentation {
+  /** Most lines the title may take (the text, not a change's chips). */
+  titleLines: number
+  /** Most lines the description may take. */
+  descriptionLines: number
+  /** `optional`: a picture when there is one; `none`: never. */
+  picture: 'optional' | 'none'
+}
+
+/**
+ * After Wikitab's card primitives (PR 66, `wikitabCardPresentation.json`), in
+ * portrait: titles 2 lines, descriptions 2 (4 for quotes, whose description is
+ * the quote). Text-only kinds never show a picture.
+ */
+const PRESENTATION: Record<TopicItemKind, Presentation> = {
+  read: { titleLines: 2, descriptionLines: 2, picture: 'optional' },
+  edit: { titleLines: 2, descriptionLines: 2, picture: 'optional' },
+  image: { titleLines: 2, descriptionLines: 4, picture: 'optional' },
+  recipe: { titleLines: 2, descriptionLines: 2, picture: 'optional' },
+  quote: { titleLines: 2, descriptionLines: 4, picture: 'none' },
+  text: { titleLines: 2, descriptionLines: 2, picture: 'none' },
+  change: { titleLines: 2, descriptionLines: 2, picture: 'none' },
+  discussion: { titleLines: 2, descriptionLines: 2, picture: 'none' },
+}
+
+function picture(item: TopicItem) {
+  return PRESENTATION[item.kind].picture === 'none' ? undefined : item.image
+}
+
+function clampStyle(item: TopicItem): Record<string, string> {
+  const rules = PRESENTATION[item.kind]
+  const image = picture(item)
+  return {
+    '--topic-card-title-lines': String(rules.titleLines),
+    '--topic-card-description-lines': String(rules.descriptionLines),
+    ...(image ? { '--topic-card-ratio': `${image.width} / ${image.height}` } : {}),
+  }
+}
 
 type SourceKind = Exclude<TopicItemKind, 'edit' | 'change' | 'discussion'>
 
@@ -52,11 +118,51 @@ const SOURCES: Record<SourceKind, { label: string; icon: Icon }> = {
  * its task, a change its editor, a discussion its comments (both with the time
  * at the end), anything else its project.
  */
+/** A change's editor icon, after Lu's Wikitab cards: temporary accounts and IPs read differently. */
+const EDITOR_ICONS = {
+  registered: cdxIconUserAvatar,
+  temporary: cdxIconUserTemporary,
+  anonymous: cdxIconUserAnonymous,
+} as const
+
 function supporting(item: TopicItem): { label: string; icon: Icon } {
   if (item.kind === 'edit') return { label: item.taskLabel ?? 'Edit', icon: cdxIconLightbulb }
-  if (item.kind === 'change') return { label: item.byline ?? 'Anonymous', icon: cdxIconUserAvatar }
+  if (item.kind === 'change') {
+    return { label: item.byline ?? 'Anonymous', icon: EDITOR_ICONS[item.userKind ?? 'registered'] }
+  }
   if (item.kind === 'discussion') return { label: item.byline ?? '', icon: cdxIconSpeechBubbles }
   return SOURCES[item.kind]
+}
+
+/* ── Changes, after Lu's Wikitab activity cards ─────────────────────────── */
+
+/** One chip per change, the most telling first. */
+const CHIP_PRIORITY = [
+  'Reverted',
+  'High revert risk',
+  'Needs a reference check',
+  'Tone issue',
+  "User's first edit",
+  'Needs review',
+  'Major change',
+]
+
+function chip(item: TopicItem) {
+  const chips = item.chips ?? []
+  return (
+    CHIP_PRIORITY.map((label) => chips.find((c) => c.label === label)).find(Boolean) ?? chips[0]
+  )
+}
+
+/** "(+176)" in success green, "(−37)" in error red, "(±0)" subtle. */
+function deltaLabel(delta: number): string {
+  if (delta === 0) return '(±0)'
+  return delta > 0 ? `(+${delta})` : `(−${Math.abs(delta)})`
+}
+
+function deltaClass(delta: number): string {
+  if (delta === 0) return 'topic-feed__delta--neutral'
+  return delta > 0 ? 'topic-feed__delta--added' : 'topic-feed__delta--removed'
 }
 
 /* ── Columns ─────────────────────────────────────────────────────────────── */
@@ -96,14 +202,16 @@ function lines(text: string | undefined, charWidth: number): number {
 
 /** A card's height, near enough to pick the shortest column without measuring. */
 function estimate(item: TopicItem): number {
-  const image = item.image ? (columnWidth.value * item.image.height) / item.image.width + 12 : 0
+  const rules = PRESENTATION[item.kind]
+  const shown = picture(item)
+  const image = shown ? (columnWidth.value * shown.height) / shown.width + 12 : 0
   return (
     image +
-    (item.chips?.length ? 32 : 0) +
+    (chip(item) ? 32 : 0) +
     2 * 12 +
     2 +
-    lines(item.title, 8.5) * 22 +
-    lines(item.description, 7.5) * 22 +
+    Math.min(lines(item.title, 8.5), rules.titleLines) * 22 +
+    Math.min(lines(item.description, 7.5), rules.descriptionLines) * 22 +
     4 +
     22
   )
@@ -129,6 +237,63 @@ const skeletonColumns = computed(() => {
   SKELETON_HEIGHTS.forEach((height, i) => cols[i % columnCount.value].push(height))
   return cols
 })
+
+/* ── The ⋯ menu: save, hide ─────────────────────────────────────────────── */
+
+const { user, currentUserPageLists, toggleCurrentUserPageInList } = useConfig()
+
+function isSaved(item: TopicItem): boolean {
+  if (!item.pageTitle) return false
+  const key = normalizeWikiPageTitleInput(item.pageTitle)
+  return currentUserPageLists.value.readingList.includes(key)
+}
+
+/* Thanks sent from this board (a mock: nothing is sent). */
+const thanked = ref(new Set<string>())
+
+/**
+ * A change: Thank (once) and Dismiss, as Lu's activity cards have it. Anything
+ * else: Save, only for articles (the reading list holds pages) and only when
+ * logged in, and Hide.
+ */
+function menuItems(item: TopicItem): MenuButtonItemData[] {
+  if (item.kind === 'change') {
+    const done = thanked.value.has(item.key)
+    return [
+      done
+        ? { value: 'thank', label: 'Thanked', icon: cdxIconHeart, disabled: true }
+        : { value: 'thank', label: 'Thank', icon: cdxIconHeartOutline },
+      { value: 'hide', label: 'Dismiss', icon: cdxIconCheck },
+    ]
+  }
+  const items: MenuButtonItemData[] = []
+  if (item.pageTitle && user.value !== 'logged-out') {
+    items.push(
+      isSaved(item)
+        ? { value: 'save', label: 'Remove from saved', icon: cdxIconBookmark }
+        : { value: 'save', label: 'Save', icon: cdxIconBookmarkOutline },
+    )
+  }
+  items.push({ value: 'hide', label: 'Hide', icon: cdxIconEyeClosed })
+  return items
+}
+
+/* Hidden for this view of the board; the stub keeps the card's slot. */
+const hidden = ref(new Set<string>())
+
+function onMenuSelect(item: TopicItem, value: string | number | null): void {
+  if (value === 'save' && item.pageTitle) {
+    toggleCurrentUserPageInList('readingList', item.pageTitle, { prepend: true })
+  }
+  if (value === 'thank') thanked.value = new Set([...thanked.value, item.key])
+  if (value === 'hide') hidden.value = new Set([...hidden.value, item.key])
+}
+
+function undoHide(item: TopicItem): void {
+  const next = new Set(hidden.value)
+  next.delete(item.key)
+  hidden.value = next
+}
 
 /* ── Links ───────────────────────────────────────────────────────────────── */
 
@@ -174,47 +339,78 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 
     <div v-else class="topic-feed__board">
       <div v-for="(col, c) in columns" :key="c" class="topic-feed__column">
-        <CdxCard
+        <div
           v-for="item in col"
           :key="item.key"
-          class="topic-feed__card"
-          :class="{
-            'topic-feed__card--edit': item.kind === 'edit',
-            'topic-feed__card--change': item.kind === 'change',
-          }"
-          :style="item.image ? { '--topic-card-ratio': `${item.image.width} / ${item.image.height}` } : undefined"
-          :url="url(item)"
-          :target="item.pageTitle ? undefined : '_blank'"
-          :rel="item.pageTitle ? undefined : 'noopener'"
-          :thumbnail="item.image ? { url: item.image.url } : null"
-          thumbnail-position="block-start"
-          @click="onClick($event, item)"
+          class="topic-feed__item"
+          :class="{ 'topic-feed__item--text': !picture(item) }"
         >
-          <template #title>
-            <!-- CODEX+ CdxCard: no slot above the title, so a change's chips lead the title slot. -->
-            <span v-if="item.chips?.length" class="topic-feed__chips">
-              <CdxInfoChip
-                v-for="chip in item.chips"
-                :key="chip.label"
-                :status="chip.status"
-                :icon="chip.icon"
-              >
-                {{ chip.label }}
-              </CdxInfoChip>
-            </span>
-            {{ item.title }}
+          <div v-if="hidden.has(item.key)" class="topic-feed__hidden">
+            <span>Hidden</span>
+            <CdxButton weight="quiet" action="progressive" size="small" @click="undoHide(item)">
+              Undo
+            </CdxButton>
+          </div>
+
+          <template v-else>
+            <CdxCard
+              class="topic-feed__card"
+              :class="{
+                'topic-feed__card--edit': item.kind === 'edit',
+                'topic-feed__card--change': item.kind === 'change',
+              }"
+              :style="clampStyle(item)"
+              :url="url(item)"
+              :target="item.pageTitle ? undefined : '_blank'"
+              :rel="item.pageTitle ? undefined : 'noopener'"
+              :thumbnail="picture(item) ? { url: picture(item)!.url } : null"
+              thumbnail-position="block-start"
+              @click="onClick($event, item)"
+            >
+              <template #title>
+                <!-- CODEX+ CdxCard: no slot above the title, so a change's chips lead the title slot. -->
+                <span v-if="chip(item)" class="topic-feed__chips">
+                  <CdxInfoChip :status="chip(item)!.status" :icon="chip(item)!.icon">
+                    {{ chip(item)!.label }}
+                  </CdxInfoChip>
+                </span>
+                <span class="topic-feed__title-text"
+                  >{{ item.title
+                  }}<template v-if="item.section"> →{{ item.section }}</template></span
+                >
+              </template>
+              <template v-if="item.description || item.delta !== undefined" #description>
+                <span
+                  v-if="item.delta !== undefined"
+                  class="topic-feed__delta"
+                  :class="deltaClass(item.delta)"
+                  >{{ deltaLabel(item.delta) }}</span
+                >{{ item.delta !== undefined && item.description ? ' ' : '' }}{{ item.description }}
+              </template>
+              <template #supporting-text>
+                <span class="topic-feed__supporting">
+                  <span class="topic-feed__supporting-icon">
+                    <CdxIcon :icon="supporting(item).icon" size="small" />
+                  </span>
+                  <span>{{ supporting(item).label }}</span>
+                  <span v-if="item.ago" class="topic-feed__time">{{ item.ago }}</span>
+                </span>
+              </template>
+            </CdxCard>
+
+            <!-- A sibling of the card (a link can't hold a button), over its top corner. -->
+            <CdxMenuButton
+              class="topic-feed__menu"
+              :menu-items="menuItems(item)"
+              :weight="picture(item) ? 'normal' : 'quiet'"
+              :selected="null"
+              :aria-label="`More options for ${item.title}`"
+              @update:selected="onMenuSelect(item, $event)"
+            >
+              <CdxIcon :icon="cdxIconEllipsis" size="small" />
+            </CdxMenuButton>
           </template>
-          <template v-if="item.description" #description>{{ item.description }}</template>
-          <template #supporting-text>
-            <span class="topic-feed__supporting">
-              <span class="topic-feed__supporting-icon">
-                <CdxIcon :icon="supporting(item).icon" size="small" />
-              </span>
-              <span>{{ supporting(item).label }}</span>
-              <span v-if="item.ago" class="topic-feed__time">{{ item.ago }}</span>
-            </span>
-          </template>
-        </CdxCard>
+        </div>
       </div>
     </div>
   </div>
@@ -233,6 +429,72 @@ function onClick(event: MouseEvent, item: TopicItem): void {
   flex-direction: column;
   gap: var(--spacing-75);
   min-width: 0;
+}
+
+/* ── Rules per kind: line limits ─────────────────────────────────────────── */
+
+.topic-feed__title-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--topic-card-title-lines);
+  overflow: hidden;
+}
+
+.topic-feed__card :deep(.cdx-card__text__description) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--topic-card-description-lines);
+  overflow: hidden;
+}
+
+/* ── The ⋯ menu ───────────────────────────────────────────────────────────── */
+
+.topic-feed__item {
+  position: relative;
+}
+
+/*
+ * Over the picture's top corner (a framed button, so it reads on any image),
+ * or, on a card without one, at the title's end (quiet; the title leaves room).
+ * On Vector it shows on hover or focus, and while its menu is open; on touch
+ * (Minerva) always.
+ */
+/* 8px in from the picture's corner (the card's 1px border and 12px padding, plus 8px). */
+.topic-feed__menu {
+  position: absolute;
+  top: calc(var(--border-width-base) + var(--spacing-75) + var(--spacing-50));
+  right: calc(var(--border-width-base) + var(--spacing-75) + var(--spacing-50));
+  z-index: 1;
+}
+
+.topic-feed__item--text .topic-feed__menu {
+  top: var(--spacing-50);
+  right: var(--spacing-50);
+}
+
+.topic-feed__item--text :deep(.cdx-card__text__title) {
+  padding-inline-end: var(--spacing-200);
+}
+
+[data-skin='desktop'] .topic-feed__menu {
+  opacity: 0;
+}
+
+[data-skin='desktop'] .topic-feed__item:is(:hover, :focus-within) .topic-feed__menu {
+  opacity: 1;
+}
+
+/* A hidden card's stub: the card's outline, one line, with Undo. */
+.topic-feed__hidden {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-50);
+  padding: var(--spacing-50) var(--spacing-50) var(--spacing-50) var(--spacing-75);
+  border: var(--border-width-base) var(--border-style-base) var(--border-color-subtle);
+  border-radius: var(--border-radius-base);
+  color: var(--color-subtle);
+  font-size: var(--font-size-small);
 }
 
 /*
@@ -259,10 +521,35 @@ function onClick(event: MouseEvent, item: TopicItem): void {
   font-weight: var(--font-weight-normal);
 }
 
-/* A change's description is its edit summary: the editor's own words, in base colour. */
+/*
+ * Without a picture a CdxCard is a row and its text only as wide as its words:
+ * fill the card, so a change's or discussion's time reaches the right edge.
+ */
+.topic-feed__card :deep(.cdx-card__text) {
+  flex-grow: 1;
+  min-width: 0;
+}
+
+/* A change's description: its byte change, then the editor's own words, in base colour. */
 .topic-feed__card--change :deep(.cdx-card__text__description) {
   color: var(--color-base);
-  font-style: italic;
+}
+
+.topic-feed__delta--added {
+  color: var(--color-success);
+}
+
+.topic-feed__delta--removed {
+  color: var(--color-error);
+}
+
+.topic-feed__delta--neutral {
+  color: var(--color-subtle);
+}
+
+/* A suggestion's task is its call to action: bold, as Lu's cards have it. */
+.topic-feed__card--edit .topic-feed__supporting > span:not(.topic-feed__supporting-icon) {
+  font-weight: var(--font-weight-bold);
 }
 
 /*

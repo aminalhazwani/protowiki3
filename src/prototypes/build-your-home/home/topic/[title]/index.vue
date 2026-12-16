@@ -4,8 +4,13 @@
  * article picked from the + page's search: a masonry board mixing things to
  * read, edit and look at from across the projects (`../../topicFeed.ts`).
  * Opening the URL directly opens its tab too.
+ *
+ * Filters sit between the tabs and the board (`TopicFilterBar`): a second row
+ * of tabs, and the board is its selected tab's panel. They start empty for
+ * each topic.
  */
 import { computed, ref, watch } from 'vue'
+import { CdxButton, CdxMessage } from '@wikimedia/codex'
 import { useRoute } from 'vue-router'
 
 import SpecialPageWrapper from '@/components/SpecialPageWrapper.vue'
@@ -14,6 +19,8 @@ import { useConfig } from '@/composables/useConfig'
 import HomeChrome from '../../../HomeChrome.vue'
 import HomePageHeader from '../../../HomePageHeader.vue'
 import TopicFeed from '../../../TopicFeed.vue'
+import TopicFilterBar from '../../../TopicFilterBar.vue'
+import { NO_FILTERS, filterTopicItems, type TopicFilters } from '../../../topicFilters'
 import { loadTopicFeed, type TopicItem } from '../../../topicFeed'
 import { topicTitleFromParam } from '../../../homeRoutes'
 import { useTopicTabs } from '../../../useTopicTabs'
@@ -30,6 +37,14 @@ const items = ref<TopicItem[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 
+const filters = ref<TopicFilters>({ ...NO_FILTERS })
+const shownItems = computed(() => filterTopicItems(items.value, filters.value))
+const filteredOut = computed(() => items.value.length > 0 && shownItems.value.length === 0)
+
+function clearFilters(): void {
+  filters.value = { show: [], from: [] }
+}
+
 watch(
   topic,
   async (title) => {
@@ -38,6 +53,7 @@ watch(
     loading.value = true
     error.value = null
     items.value = []
+    clearFilters()
     const feed = loadTopicFeed(title)
     // Changes and discussions arrive later, below the cards already shown.
     feed.full
@@ -66,12 +82,39 @@ watch(
   <HomeChrome>
     <SpecialPageWrapper :title="null" class="home-topic">
       <HomePageHeader :title="pageTitle" />
-      <TopicFeed :items="items" :loading="loading" :error="error" />
+      <!-- Once there are cards, the board is the selected filter tab's panel. -->
+      <TopicFilterBar v-if="!loading && items.length" v-model="filters" :items="items">
+        <CdxMessage v-if="filteredOut" class="home-topic__empty">
+          Nothing on this board matches these filters.
+          <CdxButton
+            class="home-topic__clear"
+            weight="quiet"
+            action="progressive"
+            @click="clearFilters"
+          >
+            Clear filters
+          </CdxButton>
+        </CdxMessage>
+        <TopicFeed v-else :items="shownItems" />
+      </TopicFilterBar>
+      <TopicFeed v-else :items="items" :loading="loading" :error="error" />
     </SpecialPageWrapper>
   </HomeChrome>
 </template>
 
 <style scoped>
+/* The filter tabs sit right under the page tabs: no gap between the two rows. */
+.home-topic .home-page-header {
+  margin-bottom: 0;
+}
+
+/* The message's button sits under its line, its text aligned with the message's. */
+.home-topic__clear.cdx-button {
+  display: flex;
+  margin-top: var(--spacing-25);
+  margin-inline-start: calc(-1 * var(--spacing-75));
+}
+
 /* As the Home (`../../index.vue`): its bottom padding, mobile gutter and Vector column. */
 .home-topic {
   padding-bottom: var(--spacing-300);

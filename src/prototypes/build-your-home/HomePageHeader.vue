@@ -158,7 +158,8 @@ function onClose(topic: string): void {
 /*
  * Vector 2022 tab hover, as `ArticleHeader` has it: no text underline; the 2px
  * bar turns progressive-hover on every tab, selected included. Unselected text
- * takes the hover colour too; selected text stays base.
+ * takes the hover colour too; selected text stays base. The + is a button:
+ * its hover is Codex's background alone, no bar.
  */
 [data-skin='desktop'] .home-page-header__tab:is(:hover, :focus-visible) {
   border-bottom-color: var(--color-progressive--hover);
@@ -212,10 +213,6 @@ function onClose(topic: string): void {
 
 .home-page-header__tab--icon.home-page-header__tab--active::after {
   background-color: var(--color-base);
-}
-
-[data-skin='desktop'] .home-page-header__tab--icon:is(:hover, :focus-visible)::after {
-  background-color: var(--color-progressive--hover);
 }
 
 /* The + keeps the Codex quiet button's base colour, hovered or not. */

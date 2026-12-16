@@ -28,6 +28,7 @@ import {
   toCard as toDiscussionCard,
   type Thread,
 } from './loadActiveDiscussions'
+import { quoteEditSummaryText } from './editSummary'
 import { loadReviewChanges, type ChangeChip } from './loadReviewChanges'
 import {
   ALL_TASK_TEMPLATES,
@@ -72,6 +73,14 @@ export interface TopicItem {
   byline?: string
   /** When: a change's edit, a discussion's latest reply ("3h ago"). */
   ago?: string
+  /** A change's bytes added (+) or removed (−). */
+  delta?: number
+  /** A change's section, shown after the title (`Article →Section`). */
+  section?: string
+  /** Who made a change: shown by its icon. */
+  userKind?: 'registered' | 'temporary' | 'anonymous'
+  /** A change's revision id (thanks are per edit). */
+  revid?: string
 }
 
 const WIKIPEDIA = 'en.wikipedia.org'
@@ -463,11 +472,16 @@ async function fetchChanges(seeds: string[], signal: AbortSignal): Promise<Topic
     key: `change:${card.key}`,
     kind: 'change',
     title: card.title,
-    description: card.summary,
+    // The editor's own words (quoted); the section moves to the title.
+    description: quoteEditSummaryText(card.summaryText) || undefined,
     externalUrl: card.href,
     chips: card.chips,
     byline: card.user,
     ago: card.ago,
+    delta: card.delta,
+    section: card.section,
+    userKind: card.userKind,
+    revid: card.key,
   }))
 }
 

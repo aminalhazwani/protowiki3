@@ -6,6 +6,7 @@
 import {
   cdxIconAlert,
   cdxIconEditUndo,
+  cdxIconFlag,
   cdxIconInfo,
   cdxIconReference,
   cdxIconUserAdd,
@@ -15,12 +16,13 @@ import {
 import { predictTone } from '@/components/visual-editor/engine/api'
 
 import { fetchReadingListPages } from '../template-saved-pages/fetchReadingListPages'
-import { formatEditSummary } from './editSummary'
+import { formatEditSummary, splitEditSummary } from './editSummary'
 import {
   diffUrl,
   fetchDiff,
   fetchEditCounts,
   fetchLatestRevisions,
+  fetchParentSizes,
   predictRevertRisk,
   type Revision,
   type RevisionDiff,
@@ -32,7 +34,7 @@ import { titleKey } from './useHomeSeeds'
 /** A status pill above a change card's title (`CdxInfoChip`). */
 export interface ChangeChip {
   label: string
-  status: 'notice' | 'warning' | 'error' | 'success'
+  status: 'subtle' | 'notice' | 'warning' | 'error' | 'success'
   icon: Icon
 }
 
@@ -50,6 +52,13 @@ export interface ChangeCard {
   /** When, e.g. "3h ago". */
   ago: string
   chips: ChangeChip[]
+  /** Bytes added (+) or removed (−); undefined when the page's first edit or unknown. */
+  delta?: number
+  /** The section the edit was made in, when its summary names one. */
+  section?: string
+  /** The editor's own words, without the section (may be empty). */
+  summaryText: string
+  userKind: Revision['userKind']
 }
 
 /** Up to four pages of three. */
@@ -57,13 +66,15 @@ export const CHANGE_COUNT = 12
 
 const TONE_THRESHOLD = 0.8
 const REVERT_RISK_THRESHOLD = 0.7
+/** A medium revert risk: worth a look, not an alarm (Lu's Wikitab "Needs review"). */
+const NEEDS_REVIEW_THRESHOLD = 0.4
 /** Edit Check's "add a reference" rule: this much new prose with no citation. */
 const UNSOURCED_MIN_CHARS = 50
 /** Visible characters changed that make an edit a major change. */
 const MAJOR_CHANGE_MIN_CHARS = 500
 
 /** At most one flag per edit, in priority order. */
-type ReviewFlag = 'needs-reference' | 'tone' | 'revert-risk' | 'first-edit'
+type ReviewFlag = 'needs-reference' | 'tone' | 'revert-risk' | 'first-edit' | 'needs-review'
 
 /** What review found in one revision — fixed per revid, so cached for the day. */
 interface ReviewSignals {
@@ -74,13 +85,16 @@ interface ReviewSignals {
   partial?: boolean
 }
 
-const SIGNALS_CACHE_SLOT = 'review-signals'
+/* v2: signals cached before "Needs review" existed would never show it. */
+const SIGNALS_CACHE_SLOT = 'review-signals-v2'
 
 const FLAG_CHIPS: Record<ReviewFlag, ChangeChip> = {
   'needs-reference': { label: 'Needs a reference check', status: 'notice', icon: cdxIconReference },
   tone: { label: 'Tone issue', status: 'warning', icon: cdxIconAlert },
   'revert-risk': { label: 'High revert risk', status: 'warning', icon: cdxIconAlert },
   'first-edit': { label: "User's first edit", status: 'success', icon: cdxIconUserAdd },
+  // Subtle: the mildest flag, a nudge to look rather than a warning.
+  'needs-review': { label: 'Needs review', status: 'subtle', icon: cdxIconFlag },
 }
 
 /** Rough visible length of wikitext: link targets, quote marks and tags stripped. */
@@ -156,6 +170,7 @@ async function reviewRevisions(
     else if (tone) flag = 'tone'
     else if ((risks[i] ?? 0) >= REVERT_RISK_THRESHOLD) flag = 'revert-risk'
     else if (revision.registered && editCounts.get(revision.user) === 1) flag = 'first-edit'
+    else if ((risks[i] ?? 0) >= NEEDS_REVIEW_THRESHOLD) flag = 'needs-review'
     return { revid: revision.revid, flag, major, partial: !diff && revision.parentid > 0 }
   })
 }
@@ -198,6 +213,18 @@ async function descriptionsFor(titles: string[], signal: AbortSignal): Promise<M
   )
 }
 
+/** The byte change, section, own words and editor kind of one edit. */
+function changeDetails(revision: Revision, parentSizes: Map<number, number>) {
+  const parentSize = parentSizes.get(revision.parentid)
+  const { section, text } = splitEditSummary(revision.parsedComment, revision.comment)
+  return {
+    delta: parentSize === undefined ? undefined : revision.size - parentSize,
+    section: section || undefined,
+    summaryText: text,
+    userKind: revision.userKind,
+  }
+}
+
 /**
  * The latest edit to each of the reader's pages, newest first, flagged for
  * review. The list itself is never cached: edits happen all day.
@@ -211,8 +238,8 @@ export async function loadReviewChanges(
   const revisions = (await fetchLatestRevisions(seeds, signal))
     .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
     .slice(0, CHANGE_COUNT)
-  // Descriptions alongside the review signals; a failed lookup just means none.
-  const [signals, descriptions] = await Promise.all([
+  // Descriptions and the previous sizes alongside the review signals; a failed lookup just means none.
+  const [signals, descriptions, parentSizes] = await Promise.all([
     signalsFor(revisions, signal),
     descriptionsFor(
       revisions.map((r) => r.title),
@@ -220,6 +247,10 @@ export async function loadReviewChanges(
     ).catch((error: unknown) => {
       if (signal.aborted) throw error
       return new Map<string, string>()
+    }),
+    fetchParentSizes(revisions, signal).catch((error: unknown) => {
+      if (signal.aborted) throw error
+      return new Map<number, number>()
     }),
   ])
 
@@ -232,5 +263,6 @@ export async function loadReviewChanges(
     user: revision.user || 'Anonymous',
     ago: formatAgo(Date.parse(revision.timestamp)),
     chips: chipsFor(revision, signals[i]),
+    ...changeDetails(revision, parentSizes),
   }))
 }

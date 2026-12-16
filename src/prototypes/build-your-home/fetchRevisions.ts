@@ -20,6 +20,10 @@ export interface Revision {
   user: string
   /** Signed in with a real account (not an IP, not a temporary `~` account). */
   registered: boolean
+  /** Who made it: a registered account, a temporary (`~`) account, or an IP. */
+  userKind: 'registered' | 'temporary' | 'anonymous'
+  /** Page size after the edit, in bytes. */
+  size: number
   timestamp: string
   comment: string
   parsedComment: string
@@ -48,9 +52,10 @@ interface ApiRevision {
   comment?: string
   parsedcomment?: string
   tags?: string[]
+  size?: number
 }
 
-const REVISION_PROPS = 'ids|timestamp|user|userid|comment|parsedcomment|tags'
+const REVISION_PROPS = 'ids|timestamp|user|userid|comment|parsedcomment|tags|size'
 
 async function action<T>(params: Record<string, string>, signal?: AbortSignal): Promise<T> {
   const search = new URLSearchParams({ ...params, format: 'json', formatversion: '2', origin: '*' })
@@ -69,6 +74,8 @@ function toRevision(title: string, row: ApiRevision): Revision {
     parentid: row.parentid ?? 0,
     user: row.user ?? '',
     registered: !row.anon && !row.temp && (row.userid ?? 0) > 0,
+    userKind: row.temp ? 'temporary' : row.anon || !row.userid ? 'anonymous' : 'registered',
+    size: row.size ?? 0,
     timestamp: row.timestamp ?? '',
     comment: row.comment ?? '',
     parsedComment: row.parsedcomment ?? '',
@@ -137,6 +144,33 @@ export async function fetchDiff(
     added: changedText(addedLines, 'ins'),
     removed: changedText(removedLines, 'del'),
   }
+}
+
+/** Page sizes (bytes) of the revisions before these edits, by revid, in one call. */
+export async function fetchParentSizes(
+  revisions: Revision[],
+  signal?: AbortSignal,
+): Promise<Map<number, number>> {
+  const sizes = new Map<number, number>()
+  const parents = revisions.map((r) => r.parentid).filter((id) => id > 0)
+  if (!parents.length) return sizes
+  const data = await action<{
+    query?: { pages?: { revisions?: { revid: number; size?: number }[] }[] }
+  }>(
+    {
+      action: 'query',
+      prop: 'revisions',
+      revids: parents.slice(0, MAX_PER_QUERY).join('|'),
+      rvprop: 'ids|size',
+    },
+    signal,
+  )
+  for (const page of data.query?.pages ?? []) {
+    for (const rev of page.revisions ?? []) {
+      if (typeof rev.size === 'number') sizes.set(rev.revid, rev.size)
+    }
+  }
+  return sizes
 }
 
 /** Edit counts by username, in one call; unknown accounts are left out. */
