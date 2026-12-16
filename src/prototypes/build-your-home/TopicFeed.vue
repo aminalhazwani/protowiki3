@@ -61,6 +61,7 @@ import ChangeSize from './ChangeSize.vue'
 import { ARTICLE_PATH } from './homeRoutes'
 import { cachedImageColor, imageColor, type ImageColor } from './imageColor'
 import { imageFile, type TopicItem, type TopicItemKind } from './topicFeed'
+import TopicFeedWork from './TopicFeedWork.vue'
 import { squareCropFocus, type CropFocus } from './smartCrop'
 
 const props = defineProps<{
@@ -296,7 +297,11 @@ function estimate(item: TopicItem): number {
   const rules = PRESENTATION[item.kind]
   const shown = picture(item)
   if (item.kind === 'image' && shown) return imageEstimate(item)
-  const image = shown ? columnWidth.value * pictureRatio(item) + 12 : 0
+  // A Wikisource text's book (3:4) or page (4:5), the card's inner width (TopicFeedWork.vue).
+  const work = item.work
+    ? (columnWidth.value - 2 * 12 - 2) * (item.work.form === 'book' ? 4 / 3 : 5 / 4) + 12
+    : 0
+  const image = shown ? columnWidth.value * pictureRatio(item) + 12 : work
   return (
     image +
     (chip(item) ? 32 : 0) +
@@ -304,8 +309,10 @@ function estimate(item: TopicItem): number {
     (item.kind === 'quote' ? 26 : 0) +
     2 * 12 +
     2 +
-    Math.min(lines(item.title, 8.5), rules.titleLines) * 22 +
-    Math.min(lines(changeText(item), 7.5), rules.descriptionLines) * 22 +
+    // A Wikisource text's title is on its cover, not under it.
+    (item.work ? 0 : Math.min(lines(item.title, 8.5), rules.titleLines) * 22) +
+    // …and its author too.
+    (item.work ? 0 : Math.min(lines(changeText(item), 7.5), rules.descriptionLines) * 22) +
     4 +
     22
   )
@@ -461,6 +468,7 @@ function onClick(event: MouseEvent, item: TopicItem): void {
                 'topic-feed__card--quote': item.kind === 'quote',
                 'topic-feed__card--read': item.kind === 'read',
                 'topic-feed__card--image': item.kind === 'image' && !!picture(item),
+                'topic-feed__card--work': !!item.work,
               }"
               :style="[clampStyle(item), overlayStyle(item)]"
               :url="url(item)"
@@ -472,13 +480,17 @@ function onClick(event: MouseEvent, item: TopicItem): void {
               @click="onClick($event, item)"
             >
               <template #title>
+                <!-- CODEX+ CdxCard: a thumbnail is an image, so a text's book or page leads the title slot. -->
+                <TopicFeedWork v-if="item.work" :title="item.title" :work="item.work" :seed="item.key" />
                 <!-- CODEX+ CdxCard: no slot above the title, so a change's chips lead the title slot. -->
                 <span v-if="chip(item)" class="topic-feed__chips">
                   <CdxInfoChip :status="chip(item)!.status">
                     {{ chip(item)!.label }}
                   </CdxInfoChip>
                 </span>
-                <span class="topic-feed__title-text"
+                <span
+                  class="topic-feed__title-text"
+                  :class="{ 'topic-feed__visually-hidden': item.work }"
                   >{{ item.title
                   }}<template v-if="item.section"> →{{ item.section }}</template></span
                 >
@@ -667,6 +679,34 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 
 .topic-feed__card--quote :deep(.cdx-card__text__description) {
   color: var(--color-subtle);
+}
+
+/*
+ * A Wikisource text: its book or page on top, where the other cards have their
+ * picture, then its source. The title and author are on the cover, so the
+ * card's own title and description are for screen readers.
+ */
+.topic-feed__card--work.cdx-card {
+  flex-direction: column;
+}
+
+.topic-feed__card--work :deep(.cdx-card__text) {
+  align-self: stretch;
+}
+
+.topic-feed__card--work :deep(.cdx-card__text__title) {
+  display: block;
+}
+
+.topic-feed__card--work :deep(.cdx-card__text__description),
+.topic-feed__visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* A suggestion's task is its call to action: bold, as Lu's cards have it. */

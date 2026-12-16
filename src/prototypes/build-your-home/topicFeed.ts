@@ -84,6 +84,16 @@ export interface TopicItem {
   userKind?: 'registered' | 'temporary' | 'anonymous'
   /** A change's revision id (thanks are per edit). */
   revid?: string
+  /** A Wikisource text: drawn as a book or as a document page. */
+  work?: TopicWork
+}
+
+export interface TopicWork {
+  /** `book`: a whole, long work; `document`: a short standalone text or one part of a work. */
+  form: 'book' | 'document'
+  author?: string
+  /** The work a part belongs to (`Wet Magic` for `Wet Magic/Chapter 6`). */
+  partOf?: string
 }
 
 const WIKIPEDIA = 'en.wikipedia.org'
@@ -167,11 +177,6 @@ function withoutDuplicateImages(
 function thumbImage(thumb: ApiThumb | undefined): TopicImage | undefined {
   if (!thumb?.source || !thumb.width || !thumb.height) return undefined
   return { url: thumb.source, width: thumb.width, height: thumb.height }
-}
-
-function plainText(html: string): string {
-  const doc = new DOMParser().parseFromString(html, 'text/html')
-  return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
 function wikiUrl(host: string, title: string): string {
@@ -479,26 +484,131 @@ async function fetchRecipes(topic: string, signal: AbortSignal): Promise<TopicIt
   }))
 }
 
+/* ── Texts: a book or a document ─────────────────────────────────────────── */
+
+const TEXT_COUNT = 3
+const AUTHOR_NAMESPACE = '102'
+
+interface WikisourcePage extends ApiPage {
+  pageprops?: Record<string, string>
+  categories?: { title: string }[]
+  links?: { title: string }[]
+  revisions?: { slots?: { main?: { content?: string } } }[]
+}
+
+/**
+ * Categories that file a long work: a book. The form ends the name ("Comedy
+ * plays", not "Films based on plays"), or a collection starts it ("Collections
+ * of poetry"); checked before the short ones, so a poetry collection is a book.
+ */
+const LONG_FORMS =
+  /\b(novels?|novellas?|plays|drama|collections?|anthologies|treatises|epics?|memoirs|autobiographies)$|^(collections?|anthologies) of\b/i
+/** Categories that file a short text: a document. */
+const SHORT_FORMS =
+  /\b(poems?|poetry|sonnets?|speeches|addresses|letters|correspondence|essays?|articles?|stories|sermons?|hymns?|songs?|proclamations?|biographies|obituaries|reviews?|lectures?|editorials?|pamphlets?|declarations?|decrees?|orders?)\b/i
+
+/** A template parameter's plain text: `[[Author:X|Y]]` → Y, `''T''` → T, `(1564-1616)` dropped. */
+function templateParam(wikitext: string, name: string): string | undefined {
+  const match = new RegExp(`\\|\\s*${name}\\s*=((?:\\[\\[[^\\]]*\\]\\]|[^|\\n}[])*)`, 'i').exec(wikitext)
+  const value = match?.[1]
+    ?.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
+    .replace(/'{2,}/g, '')
+    .replace(/\s*\(\d{3,4}[–-]\d{3,4}\)\s*$/, '')
+    .trim()
+  // A template in the value ("{{auto parents}}") isn't plain text: no value.
+  return value && !value.includes('{{') ? value : undefined
+}
+
+const authorName = (link: string) => link.replace(/^Author:/, '').replace(/\s*\([^)]*\)\s*$/, '')
+
+/**
+ * Book or document, from what the search already returns (categories,
+ * wikitext), in this order:
+ * 1. A subpage (`Work/Part`) is one chapter, poem or article of a bigger work: a document.
+ * 2. Filed as a long form (novels, plays, collections…): a book.
+ * 3. Filed as a short form (poems, speeches, letters, essays…): a document.
+ * 4. A contents page (links to two or more of its own subpages, its chapters): a book.
+ * 5. A versions page (one work's editions) whose editions are whole pages: a
+ *    book; when each is a part of a bigger book (a tale in a collection), a document.
+ * 6. Anything else is a single page of text: a document.
+ */
+function workForm(page: WikisourcePage, wikitext: string): TopicWork['form'] {
+  if (page.title.includes('/')) return 'document'
+  const categories = (page.categories ?? []).map((c) => c.title.replace(/^Category:/, ''))
+  if (categories.some((c) => LONG_FORMS.test(c))) return 'book'
+  if (categories.some((c) => SHORT_FORMS.test(c))) return 'document'
+  const subpages = (page.links ?? []).filter((link) => link.title.startsWith(`${page.title}/`))
+  if (subpages.length >= 2) return 'book'
+  const versions = versionLinks(wikitext)
+  if (versions.length && versions.some((title) => !title.includes('/'))) return 'book'
+  return 'document'
+}
+
+/** A versions page's editions: the first link of each list item, not an author or a portal. */
+function versionLinks(wikitext: string): string[] {
+  if (!/\{\{\s*versions\b/i.test(wikitext)) return []
+  return [...wikitext.matchAll(/^\*[^[\n]*\[\[([^\]|#]+)/gm)]
+    .map((match) => match[1].trim())
+    .filter((title) => !/^(author|portal|category|file|index|page|w|wikipedia):/i.test(title))
+}
+
+/**
+ * Wikisource works with the topic in their title, without disambiguation
+ * pages. Each is a book or a document (`workForm`); its author is under its
+ * title, with the work it's from when it's a part of one.
+ */
 async function fetchTexts(topic: string, signal: AbortSignal): Promise<TopicItem[]> {
   const data = await api(
     WIKISOURCE,
     {
       action: 'query',
-      list: 'search',
-      srsearch: `intitle:${quoted(topic)}`,
-      srnamespace: '0',
-      srlimit: '3',
-      srprop: 'snippet',
+      generator: 'search',
+      gsrsearch: `intitle:${quoted(topic)}`,
+      gsrnamespace: '0',
+      gsrlimit: '8',
+      prop: 'revisions|pageprops|categories|links',
+      rvprop: 'content',
+      rvslots: 'main',
+      ppprop: 'disambiguation',
+      clshow: '!hidden',
+      cllimit: 'max',
+      // Its chapters (main namespace) and its authors (Author:).
+      plnamespace: `0|${AUTHOR_NAMESPACE}`,
+      pllimit: 'max',
     },
     signal,
   )
-  return (data.query?.search ?? []).map((hit) => ({
-    key: `text:${hit.title}`,
-    kind: 'text',
-    title: hit.title,
-    description: hit.snippet ? clip(plainText(hit.snippet), 120) : undefined,
-    externalUrl: wikiUrl(WIKISOURCE, hit.title),
-  }))
+  const pages = (orderedPages(data) as WikisourcePage[])
+    .filter((page) => page.pageprops?.disambiguation === undefined)
+    .slice(0, TEXT_COUNT)
+
+  return pages.map((page): TopicItem => {
+    const wikitext = page.revisions?.[0]?.slots?.main?.content ?? ''
+    const form = workForm(page, wikitext)
+    // A header names the work in `title` and, on a part's page, the part in `section`.
+    const parts = page.title.split('/')
+    const headerTitle = templateParam(wikitext, 'title')
+    const workTitle = headerTitle && !headerTitle.startsWith('..') ? headerTitle : undefined
+    const title =
+      parts.length > 1
+        ? templateParam(wikitext, 'section') ?? parts[parts.length - 1]
+        : workTitle ?? page.title
+    const authorLinks = (page.links ?? []).filter((link) => link.title.startsWith('Author:'))
+    const author =
+      templateParam(wikitext, 'author') ??
+      templateParam(wikitext, 'override_author')?.replace(/^by\s+/i, '') ??
+      (authorLinks.length === 1 ? authorName(authorLinks[0].title) : undefined)
+    const name = author ? authorName(author) : undefined
+    const partOf = parts.length > 1 ? workTitle ?? parts[0] : undefined
+    return {
+      key: `text:${page.title}`,
+      kind: 'text',
+      title,
+      description: [name, partOf && `from ${partOf}`].filter(Boolean).join(' · ') || undefined,
+      externalUrl: wikiUrl(WIKISOURCE, page.title),
+      work: { form, author: name, partOf },
+    }
+  })
 }
 
 /* ── Changes and discussions ─────────────────────────────────────────────── */
