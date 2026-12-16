@@ -126,14 +126,42 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 
 <style scoped>
 /*
- * The cover or page is the card's picture: its full width, in a fixed shape
- * (a book 3:4, a page 4:5) so the board can place the card without measuring
- * (see `estimate` in TopicFeed.vue).
+ * The card's picture: its full width, in a fixed shape (a book 3:4, a page
+ * 4:5) so the board can place the card without measuring (see `estimate` in
+ * TopicFeed.vue). The cover or page sits in it tilted, a book to the left and a
+ * page to the right, scaled so its turned corners stay inside:
+ * 1 / (cos θ + (height / width) · sin θ).
  */
 .topic-work {
+  --topic-work-tilt: 8deg;
+  position: relative;
   display: block;
   margin-bottom: var(--spacing-75);
   font-weight: var(--font-weight-normal);
+}
+
+.topic-work--book {
+  aspect-ratio: 3 / 4;
+}
+
+.topic-work--document {
+  aspect-ratio: 4 / 5;
+}
+
+.topic-work__cover,
+.topic-work__page {
+  position: absolute;
+  inset: 0;
+}
+
+.topic-work__cover {
+  transform: rotate(calc(var(--topic-work-tilt) * -1))
+    scale(calc(1 / (cos(var(--topic-work-tilt)) + 4 / 3 * sin(var(--topic-work-tilt)))));
+}
+
+.topic-work__page {
+  transform: rotate(var(--topic-work-tilt))
+    scale(calc(1 / (cos(var(--topic-work-tilt)) + 5 / 4 * sin(var(--topic-work-tilt)))));
 }
 
 /*
@@ -175,9 +203,7 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   flex-direction: column;
   gap: var(--spacing-50);
   box-sizing: border-box;
-  width: 100%;
-  aspect-ratio: 3 / 4;
-  padding: var(--spacing-150) var(--spacing-100) var(--spacing-100) var(--spacing-125);
+  padding: var(--spacing-75);
   border: var(--border-width-base) var(--border-style-base) var(--topic-work-accent);
   border-left-width: var(--spacing-75);
   border-radius: 0;
@@ -194,13 +220,10 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 
 .topic-work__page {
   --topic-work-fold: var(--spacing-150);
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-100);
   box-sizing: border-box;
-  width: 100%;
-  aspect-ratio: 4 / 5;
   padding: var(--spacing-125) var(--spacing-100);
   border: var(--border-width-base) var(--border-style-base) var(--border-color-base);
   border-radius: 0;
