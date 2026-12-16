@@ -3,8 +3,8 @@
  * A Wikisource text's picture, filling the place a card's thumbnail takes: a
  * book cover, seen from the front, for a whole, long work, or a page with a
  * folded corner for a short text or one part of a work. Which one is
- * `TopicWork.form`, decided in `topicFeed.ts`. Only the title is on it; the
- * card's text below names the work, its author and its source.
+ * `TopicWork.form`, decided in `topicFeed.ts`. The title is on it, so the
+ * card's text below names only the author and the source.
  *
  * Flat, drawn with CSS and Codex tokens. Decorative (`aria-hidden`).
  */
@@ -129,15 +129,15 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   font-weight: var(--font-weight-normal);
 }
 
-/* The title in Body style: sans, medium. */
+/* The title in the system sans, at body size, spaced as the cards' own text. */
 .topic-work__title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-family: var(--font-family-base);
+  font-family: var(--font-family-system-sans);
   font-size: var(--font-size-medium);
   font-weight: var(--font-weight-normal);
-  line-height: var(--line-height-medium);
+  line-height: var(--line-height-small);
   /* Long words hyphenate; one that still can't fit breaks rather than spill. */
   hyphens: auto;
   overflow-wrap: break-word;

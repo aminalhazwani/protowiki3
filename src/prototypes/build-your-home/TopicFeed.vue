@@ -219,7 +219,8 @@ function estimate(item: TopicItem): number {
     (item.kind === 'quote' ? 26 : 0) +
     2 * 12 +
     2 +
-    Math.min(lines(item.title, 8.5), rules.titleLines) * 22 +
+    // A Wikisource text's title is on its cover, not under it.
+    (item.work ? 0 : Math.min(lines(item.title, 8.5), rules.titleLines) * 22) +
     Math.min(lines(item.description, 7.5), rules.descriptionLines) * 22 +
     4 +
     22
@@ -394,7 +395,9 @@ function onClick(event: MouseEvent, item: TopicItem): void {
                     {{ chip(item)!.label }}
                   </CdxInfoChip>
                 </span>
-                <span class="topic-feed__title-text"
+                <span
+                  class="topic-feed__title-text"
+                  :class="{ 'topic-feed__visually-hidden': item.work }"
                   >{{ item.title
                   }}<template v-if="item.section"> →{{ item.section }}</template></span
                 >
@@ -587,7 +590,8 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 
 /*
  * A Wikisource text: its book or page on top, where the other cards have their
- * picture, then its title, author and source as on any card.
+ * picture, then its author and source. The title is on the cover, so the
+ * card's own title is for screen readers.
  */
 .topic-feed__card--work.cdx-card {
   flex-direction: column;
@@ -599,6 +603,20 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 
 .topic-feed__card--work :deep(.cdx-card__text__title) {
   display: block;
+}
+
+.topic-feed__card--work :deep(.cdx-card__text__description) {
+  margin-top: 0;
+}
+
+.topic-feed__visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* A suggestion's task is its call to action: bold, as Lu's cards have it. */
