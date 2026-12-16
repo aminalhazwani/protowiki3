@@ -6,9 +6,10 @@
  * columns end close to even.
  *
  * Cards keep their image's own shape (Codex crops a top thumbnail to 16:9), so
- * the columns get Pinterest's staggered rhythm. Articles and suggested edits
- * open in the prototype; items from other projects open on their wiki, in a new
- * tab.
+ * the columns get Pinterest's staggered rhythm; an article's picture is always
+ * square, kept on the faces in it (`smartCrop.ts`). Articles and suggested
+ * edits open in the prototype; items from other projects open on their wiki,
+ * in a new tab.
  *
  * Each kind follows fixed rules (`PRESENTATION`, after the Wikitab card
  * primitives): how many lines its title and description may take, and whether
@@ -16,7 +17,7 @@
  * article to the reading list, or hide the card (it leaves a "Hidden · Undo"
  * stub in its place, so the board doesn't reshuffle).
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   CdxButton,
   CdxCard,
@@ -54,7 +55,8 @@ import { VISUAL_EDITOR_TEMPLATE_PATH } from '@/composables/webTemplatePaths'
 import { useWikiPrototypeNavigation } from '@/composables/useWikiPrototypeNavigation'
 
 import { ARTICLE_PATH } from './homeRoutes'
-import type { TopicItem, TopicItemKind } from './topicFeed'
+import { imageFile, type TopicItem, type TopicItemKind } from './topicFeed'
+import { squareCropFocus, type CropFocus } from './smartCrop'
 
 const props = defineProps<{
   items: readonly TopicItem[]
@@ -94,15 +96,46 @@ function picture(item: TopicItem) {
   return PRESENTATION[item.kind].picture === 'none' ? undefined : item.image
 }
 
+/** Height over width of a card's picture: an article's is always square. */
+function pictureRatio(item: TopicItem): number {
+  const image = picture(item)
+  if (!image) return 0
+  return item.kind === 'read' ? 1 : image.height / image.width
+}
+
 function clampStyle(item: TopicItem): Record<string, string> {
   const rules = PRESENTATION[item.kind]
   const image = picture(item)
+  const focus = cropFocus.value[item.key]
   return {
     '--topic-card-title-lines': String(rules.titleLines),
     '--topic-card-description-lines': String(rules.descriptionLines),
-    ...(image ? { '--topic-card-ratio': `${image.width} / ${image.height}` } : {}),
+    ...(image
+      ? { '--topic-card-ratio': item.kind === 'read' ? '1 / 1' : `${image.width} / ${image.height}` }
+      : {}),
+    ...(focus ? { '--topic-card-focus': `${focus.x}% ${focus.y}%` } : {}),
   }
 }
+
+/* ── Square article pictures, kept on the faces in them ──────────────────── */
+
+/** Per card; a card without one shows the centre of its picture. */
+const cropFocus = ref<Record<string, CropFocus>>({})
+const cropRequests = new AbortController()
+onBeforeUnmount(() => cropRequests.abort())
+
+watch(
+  () => props.items,
+  (items) => {
+    for (const item of items) {
+      if (item.kind !== 'read' || !item.image || !item.pageTitle || cropFocus.value[item.key]) continue
+      squareCropFocus(item.pageTitle, imageFile(item.image.url), cropRequests.signal).then((focus) => {
+        if (focus) cropFocus.value = { ...cropFocus.value, [item.key]: focus }
+      })
+    }
+  },
+  { immediate: true },
+)
 
 type SourceKind = Exclude<TopicItemKind, 'edit' | 'change' | 'discussion'>
 
@@ -205,8 +238,7 @@ function lines(text: string | undefined, charWidth: number): number {
 /** A card's height, near enough to pick the shortest column without measuring. */
 function estimate(item: TopicItem): number {
   const rules = PRESENTATION[item.kind]
-  const shown = picture(item)
-  const image = shown ? (columnWidth.value * shown.height) / shown.width + 12 : 0
+  const image = picture(item) ? columnWidth.value * pictureRatio(item) + 12 : 0
   return (
     image +
     (chip(item) ? 32 : 0) +
@@ -369,6 +401,7 @@ function onClick(event: MouseEvent, item: TopicItem): void {
                 'topic-feed__card--edit': item.kind === 'edit',
                 'topic-feed__card--change': item.kind === 'change',
                 'topic-feed__card--quote': item.kind === 'quote',
+                'topic-feed__card--read': item.kind === 'read',
               }"
               :style="clampStyle(item)"
               :url="url(item)"
@@ -512,6 +545,22 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 .topic-feed__card :deep(.cdx-card__thumbnail.cdx-thumbnail .cdx-thumbnail__image),
 .topic-feed__card :deep(.cdx-card__thumbnail.cdx-thumbnail .cdx-thumbnail__placeholder) {
   aspect-ratio: var(--topic-card-ratio, 16 / 9);
+}
+
+/*
+ * CODEX+ CdxThumbnail centres its picture. An article's square shows the part
+ * the Image Service picked; it eases there if the answer comes after the picture.
+ */
+.topic-feed__card--read :deep(.cdx-thumbnail__image) {
+  background-position: var(--topic-card-focus, center);
+  transition: background-position var(--transition-duration-medium)
+    var(--transition-timing-function-system);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topic-feed__card--read :deep(.cdx-thumbnail__image) {
+    transition: none;
+  }
 }
 
 /* CODEX+ CdxCard: no progressive supporting text. A suggestion's task reads as a call to action. */

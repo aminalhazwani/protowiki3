@@ -140,7 +140,7 @@ function orderedPages(data: { query?: { pages?: ApiPage[] } }): ApiPage[] {
  * `…/commons/c/c1/Lina_Bo_Bardi.jpg` and `…/commons/thumb/c/c1/Lina_Bo_Bardi.jpg/400px-…`
  * are both `Lina_Bo_Bardi.jpg`.
  */
-function imageFile(url: string): string {
+export function imageFile(url: string): string {
   const match = /\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/?#]+)/.exec(url)
   return match ? decodeURIComponent(match[1]).replace(/ /g, '_') : url
 }
