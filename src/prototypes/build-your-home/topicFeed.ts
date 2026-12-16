@@ -512,7 +512,8 @@ function templateParam(wikitext: string, name: string): string | undefined {
     .replace(/'{2,}/g, '')
     .replace(/\s*\(\d{3,4}[–-]\d{3,4}\)\s*$/, '')
     .trim()
-  return value || undefined
+  // A template in the value ("{{auto parents}}") isn't plain text: no value.
+  return value && !value.includes('{{') ? value : undefined
 }
 
 const authorName = (link: string) => link.replace(/^Author:/, '').replace(/\s*\([^)]*\)\s*$/, '')
@@ -581,16 +582,21 @@ async function fetchTexts(topic: string, signal: AbortSignal): Promise<TopicItem
   return pages.map((page): TopicItem => {
     const wikitext = page.revisions?.[0]?.slots?.main?.content ?? ''
     const form = workForm(page, wikitext)
+    // A header names the work in `title` and, on a part's page, the part in `section`.
     const parts = page.title.split('/')
-    const ownTitle = templateParam(wikitext, 'title')
-    const title = ownTitle && !ownTitle.startsWith('..') ? ownTitle : parts[parts.length - 1]
+    const headerTitle = templateParam(wikitext, 'title')
+    const workTitle = headerTitle && !headerTitle.startsWith('..') ? headerTitle : undefined
+    const title =
+      parts.length > 1
+        ? templateParam(wikitext, 'section') ?? parts[parts.length - 1]
+        : workTitle ?? page.title
     const authorLinks = (page.links ?? []).filter((link) => link.title.startsWith('Author:'))
     const author =
       templateParam(wikitext, 'author') ??
       templateParam(wikitext, 'override_author')?.replace(/^by\s+/i, '') ??
       (authorLinks.length === 1 ? authorName(authorLinks[0].title) : undefined)
     const name = author ? authorName(author) : undefined
-    const partOf = parts.length > 1 ? parts[0] : undefined
+    const partOf = parts.length > 1 ? workTitle ?? parts[0] : undefined
     return {
       key: `text:${page.title}`,
       kind: 'text',

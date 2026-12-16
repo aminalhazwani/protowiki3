@@ -8,7 +8,7 @@
  *
  * Flat, drawn with CSS and Codex tokens. Decorative (`aria-hidden`).
  */
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import type { TopicWork } from './topicFeed'
 
@@ -52,6 +52,59 @@ const coverStyle = computed(() => {
   }
 })
 
+/*
+ * The whole title, as large as fits: it starts at Codex's medium size and
+ * steps down through small and extra small (each with its own line height)
+ * until it fits on the cover or the page's head. A title too long even at the
+ * smallest size ends in an ellipsis on its last whole line.
+ */
+const SIZES = ['medium', 'small', 'x-small'] as const
+
+const titleEl = ref<HTMLElement | null>(null)
+const size = ref(0)
+const clampLines = ref<number | null>(null)
+
+const titleStyle = computed(() => ({
+  '--topic-work-title-size': `var(--font-size-${SIZES[size.value]})`,
+  '--topic-work-title-line': `var(--line-height-${SIZES[size.value]})`,
+  ...(clampLines.value ? { '-webkit-line-clamp': String(clampLines.value) } : {}),
+}))
+
+const overflows = (el: HTMLElement) => el.scrollHeight > el.clientHeight + 1
+
+async function fit(): Promise<void> {
+  clampLines.value = null
+  for (let i = 0; i < SIZES.length; i++) {
+    size.value = i
+    await nextTick()
+    const el = titleEl.value
+    if (!el || !el.clientHeight) return
+    if (!overflows(el)) return
+  }
+  const el = titleEl.value!
+  clampLines.value = Math.max(
+    1,
+    Math.floor(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
+  )
+}
+
+// Again when the column changes width (the cover with it) or the title changes.
+let observer: ResizeObserver | null = null
+let lastWidth = 0
+onMounted(() => {
+  fit()
+  const box = titleEl.value?.parentElement
+  if (!box) return
+  observer = new ResizeObserver(([entry]) => {
+    if (Math.abs(entry.contentRect.width - lastWidth) < 1) return
+    lastWidth = entry.contentRect.width
+    fit()
+  })
+  observer.observe(box)
+})
+onBeforeUnmount(() => observer?.disconnect())
+watch(() => props.title, fit)
+
 /** A page's lines of text, as grey bars: ragged like prose. */
 const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 </script>
@@ -59,11 +112,11 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 <template>
   <span class="topic-work" :class="`topic-work--${work.form}`" aria-hidden="true">
     <span v-if="work.form === 'book'" class="topic-work__cover" :style="coverStyle">
-      <span class="topic-work__title">{{ title }}</span>
+      <span ref="titleEl" class="topic-work__title" :style="titleStyle">{{ title }}</span>
     </span>
 
     <span v-else class="topic-work__page">
-      <span class="topic-work__title">{{ title }}</span>
+      <span ref="titleEl" class="topic-work__title" :style="titleStyle">{{ title }}</span>
       <span class="topic-work__lines">
         <span
           v-for="(w, i) in LINES"
@@ -94,17 +147,21 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   font-weight: var(--font-weight-normal);
 }
 
-/* Block quote style (serif, medium): the title, as on a title page. */
+/*
+ * The title, as on a title page: Block quote style (serif, medium), stepped
+ * down to small or extra small (size with its line height) when it's long.
+ */
 .topic-work__title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-family: var(--font-family-serif);
-  font-size: var(--font-size-medium);
+  font-size: var(--topic-work-title-size, var(--font-size-medium));
   font-weight: var(--font-weight-normal);
-  line-height: var(--line-height-medium);
+  line-height: var(--topic-work-title-line, var(--line-height-medium));
+  /* Long words hyphenate; one that still can't fit breaks rather than spill. */
   hyphens: auto;
-  overflow-wrap: normal;
+  overflow-wrap: break-word;
   word-break: normal;
 }
 
@@ -123,9 +180,10 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   color: var(--topic-work-ink);
 }
 
+/* The cover's whole face, inside its padding, is the title's to fill. */
 .topic-work__cover .topic-work__title {
-  -webkit-line-clamp: 4;
-  align-self: flex-start;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* ── A document: a page with a folded corner ─────────────────────────────── */
@@ -165,10 +223,14 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
   );
 }
 
+/*
+ * On a page, the title comes first, clear of the fold, and may take the whole
+ * page; the lines fill what's left.
+ */
 .topic-work__page .topic-work__title {
   flex-shrink: 0;
-  -webkit-line-clamp: 3;
-  padding-right: var(--spacing-100);
+  max-height: 100%;
+  padding-right: calc(var(--topic-work-fold) - var(--spacing-75));
 }
 
 .topic-work__lines {
