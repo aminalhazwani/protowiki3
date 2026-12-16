@@ -157,15 +157,15 @@ const LINES = [100, 94, 98, 90, 96, 62, 0, 97, 92, 99, 85]
 }
 
 /*
- * The byline: Small style in the system sans, always whole (the title gives
- * way to it, then the page's lines).
+ * The byline: small, in the system sans, set tight (Codex's tightest line
+ * height), always whole (the title gives way to it, then the page's lines).
  */
 .topic-work__byline {
   flex-shrink: 0;
   font-family: var(--font-family-system-sans);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-normal);
-  line-height: var(--line-height-small);
+  line-height: var(--line-height-x-small);
 }
 
 /* ── A book: its front cover, with a spine band ──────────────────────────── */
