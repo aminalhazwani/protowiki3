@@ -57,10 +57,14 @@ export function useHideOnScroll(enabled: Ref<boolean>): Ref<boolean> {
     frame = 0
   }
 
+  // PROTOWIKI+ (home-nav): switching back on keeps `hidden` as it is (the
+  // caller may have set it), measuring from where the page is now.
   function sync(on: boolean) {
     detach()
-    hidden.value = false
-    if (!on) return
+    if (!on) {
+      hidden.value = false
+      return
+    }
     anchor = window.scrollY
     window.addEventListener('scroll', onScroll, { passive: true })
   }

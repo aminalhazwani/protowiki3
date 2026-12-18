@@ -17,6 +17,7 @@ import { cdxIconClose, cdxIconSuccess } from '@wikimedia/codex-icons'
 
 import { HOME_NAV_SAVED_PATH } from './navVariants'
 import { useSaveFeedback } from './useSaveFeedback'
+import { tabBarShown } from './useTabBar'
 
 const props = withDefaults(
   defineProps<{
@@ -84,7 +85,10 @@ watch(
   <CdxToast
     v-if="removedTitle !== null"
     class="nav-removed-toast"
-    :class="{ 'nav-removed-toast--above-tab-bar': props.aboveTabBar }"
+    :class="{
+      'nav-removed-toast--above-tab-bar': props.aboveTabBar,
+      'nav-removed-toast--tab-bar-away': props.aboveTabBar && !tabBarShown,
+    }"
     standalone
     target="body"
     auto-dismiss
@@ -121,10 +125,33 @@ watch(
 
 /*
  * With the tab bar, it floats above it: Codex's 16px gap, over the bar's 56px
- * (`--nav-tab-bar-height`, not in scope out here).
+ * (`--nav-tab-bar-height`, not in scope out here). While the bar is away it
+ * drops by the bar's height to Codex's usual 16px from the foot, moving with
+ * the bar's slide (its duration and strong ease-out). `translate`, so it
+ * composes with Codex's centring `transform`; and not while Codex's own
+ * enter / leave transition runs, which this would override.
  */
 .cdx-toast.nav-removed-toast--above-tab-bar {
   bottom: calc(56px + var(--spacing-100, 16px));
+}
+
+.cdx-toast.nav-removed-toast--above-tab-bar:not([class*='cdx-toast-enter']):not(
+    [class*='cdx-toast-leave']
+  ) {
+  transition: translate var(--transition-duration-medium, 250ms) cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.cdx-toast.nav-removed-toast--tab-bar-away {
+  translate: 0 56px;
+}
+
+/* Reduced motion: the bar fades rather than slides; the toast just moves. */
+@media (prefers-reduced-motion: reduce) {
+  .cdx-toast.nav-removed-toast--above-tab-bar:not([class*='cdx-toast-enter']):not(
+      [class*='cdx-toast-leave']
+    ) {
+    transition: none;
+  }
 }
 
 .nav-save-sheet__icon.cdx-icon {

@@ -38,6 +38,7 @@ import savedPagesOutlineSvg from './assets/saved-pages-outline.svg'
 import { HOME_NAV_HOME_PATH, HOME_NAV_SAVED_PATH, useNavVariant } from './navVariants'
 import { useHideOnScroll } from './useHideOnScroll'
 import { useSaveFeedback } from './useSaveFeedback'
+import { tabBarShown } from './useTabBar'
 
 /** An SVG at its own size (`width` × `height`), centred in the 20px icon box. */
 interface CustomIcon {
@@ -79,13 +80,15 @@ const hidden = useHideOnScroll(hideOnScroll)
 
 /*
  * ── The article bookmark (`./useSaveFeedback`; sheets and toast in `NavSaveSheets`) ──
- * The bar keeps out of the way under a sheet and comes back when it closes.
- * After the first save, once it has slid in, the cue: the "Saved" tip, placed
- * against where the bar rests — or, in "Home in tab bar 2", the flash, so the
- * slide and the flash play one after the other.
+ * The bar keeps out of the way under a sheet. When it closes, the bar goes
+ * back to how it was: still away if the reader had scrolled it away (the
+ * removed toast, say, then shows on its own). Except after the first save:
+ * the bar comes back for the cue — once it has slid in, the "Saved" tip,
+ * placed against where the bar rests, or, in "Home in tab bar 2", the flash,
+ * so the slide and the flash play one after the other.
  */
 
-const { sheet, removedTitle, cue, tipOpen } = useSaveFeedback()
+const { sheet, cue, tipOpen } = useSaveFeedback()
 
 /** The bar's slide (`--transition-duration-medium`), and a little to settle. */
 const SLIDE_MS = 300
@@ -105,21 +108,38 @@ const barAway = computed(() => sheet.value !== null)
 const settling = ref(false)
 let settleTimer = 0
 
+/** Was the bar scrolled away when the sheet opened? */
+let awayBeforeSheet = false
+/** After a sheet: the bar stays away, as it was before it. */
+const staysAway = ref(false)
+
+/** The bar is off screen for the sheets: under one, or staying away after it. */
+const barOut = computed(() => barAway.value || staysAway.value)
+
 watch(barAway, (away) => {
   window.clearTimeout(cueTimer)
   window.clearTimeout(settleTimer)
-  // A new sheet replaces any flash; closing it brings the bar back — even if
-  // the reader had scrolled it away before saving.
   if (away) {
+    // A new sheet replaces any flash. (Runs before the hold below resets `hidden`.)
+    awayBeforeSheet = hidden.value && dockOffset.value === null
     stopFlash()
     return
   }
+  // Back as it was; the cue (below, same tick) brings it in regardless.
+  staysAway.value = awayBeforeSheet
   hidden.value = false
   settling.value = true
-  settleTimer = window.setTimeout(() => (settling.value = false), SLIDE_MS)
+  settleTimer = window.setTimeout(() => {
+    // Hand back to hide-on-scroll, still away if it stayed away.
+    hidden.value = staysAway.value
+    staysAway.value = false
+    settling.value = false
+  }, SLIDE_MS)
 })
 
 watch(cue, () => {
+  // The first save's cue needs the bar, even if it was away.
+  staysAway.value = false
   window.clearTimeout(cueTimer)
   cueTimer = window.setTimeout(
     variant.value === 'tab-bar-2' ? flashSaved : () => (tipOpen.value = true),
@@ -187,17 +207,15 @@ function flashSaved(): void {
 
 /*
  * The bar holds still — scrolling doesn't take it away — under a sheet, while
- * it settles after one, while the icon flashes (briefly), and while the toast
- * floats above it. When the hold ends, hide-on-scroll starts over from
- * wherever the page is then.
+ * it settles after one, and while the icon flashes (briefly). When the hold
+ * ends, hide-on-scroll starts over from wherever the page is then.
  *
- * Not for the "Saved" tip: it lives inside the bar, so it slides away with it
- * and comes back with it, and stays until the reader dismisses it — as
- * production's tip scrolls away with the header it hangs from.
+ * Not for the "Saved" tip, nor the removed toast: the tip lives inside the bar,
+ * so it slides away and back with it, as production's tip scrolls away with
+ * the header it hangs from; the toast drops down to the screen's foot while
+ * the bar is away (`tabBarShown`).
  */
-const holdBar = computed(
-  () => barAway.value || settling.value || flashing.value || removedTitle.value !== null,
-)
+const holdBar = computed(() => barAway.value || settling.value || flashing.value)
 watch(holdBar, (hold) => (hideOnScroll.value = !hold), { immediate: true })
 
 /** The tab bar's Saved button: what the tip points at, and what flashes. */
@@ -212,6 +230,9 @@ watch(
   () => route.fullPath,
   () => {
     hidden.value = false
+    // Not away after a sheet either: the new page starts with the bar.
+    awayBeforeSheet = false
+    staysAway.value = false
     window.clearTimeout(cueTimer)
     stopFlash()
   },
@@ -261,7 +282,15 @@ onMounted(() => {
   window.addEventListener('resize', scheduleMeasure, { passive: true })
   scheduleMeasure()
 })
+/* On screen: not slid away (docked at the page's end counts as on screen). */
+watch(
+  () => !barOut.value && !(hidden.value && dockOffset.value === null),
+  (shown) => (tabBarShown.value = shown),
+  { immediate: true },
+)
+
 onBeforeUnmount(() => {
+  tabBarShown.value = false
   window.removeEventListener('scroll', scheduleMeasure)
   window.removeEventListener('resize', scheduleMeasure)
   if (frame) cancelAnimationFrame(frame)
@@ -305,11 +334,11 @@ function onClick(item: TabItem): void {
     <nav
       class="nav-tab-bar__bar"
       :class="{
-        'nav-tab-bar__bar--hidden': barAway || (hidden && dockOffset === null),
-        'nav-tab-bar__bar--docked': !barAway && dockOffset !== null,
+        'nav-tab-bar__bar--hidden': barOut || (hidden && dockOffset === null),
+        'nav-tab-bar__bar--docked': !barOut && dockOffset !== null,
       }"
       :style="
-        !barAway && dockOffset !== null ? { transform: `translateY(${dockOffset}px)` } : undefined
+        !barOut && dockOffset !== null ? { transform: `translateY(${dockOffset}px)` } : undefined
       "
       aria-label="Tab bar"
     >
