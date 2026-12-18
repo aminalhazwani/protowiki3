@@ -73,7 +73,9 @@ const { variant } = useNavVariant()
 
 const searchOpen = ref(false)
 
-const hidden = useHideOnScroll(ref(true))
+/** Hide on scroll, unless something below holds the bar in place (`holdBar`). */
+const hideOnScroll = ref(true)
+const hidden = useHideOnScroll(hideOnScroll)
 
 /*
  * ── The article bookmark (`./useSaveFeedback`; sheets and toast in `NavSaveSheets`) ──
@@ -93,12 +95,28 @@ let cueTimer = 0
 /** The bar is out of the way under a sheet. */
 const barAway = computed(() => sheet.value !== null)
 
+/*
+ * Just after a sheet closes, the page may jump: on iPhone and iPad, Codex's
+ * bottom sheet locks scrolling by fixing <body> at `top: -scrollY`, then on
+ * close puts it back and scrolls to where it was, a frame later. Read as a
+ * scroll down, that would hide the bar again right after it came back, under
+ * the tip or flash. So scrolling is ignored until the bar has settled.
+ */
+const settling = ref(false)
+let settleTimer = 0
+
 watch(barAway, (away) => {
   window.clearTimeout(cueTimer)
+  window.clearTimeout(settleTimer)
   // A new sheet replaces any flash; closing it brings the bar back — even if
   // the reader had scrolled it away before saving.
-  if (away) stopFlash()
-  else hidden.value = false
+  if (away) {
+    stopFlash()
+    return
+  }
+  hidden.value = false
+  settling.value = true
+  settleTimer = window.setTimeout(() => (settling.value = false), SLIDE_MS)
 })
 
 watch(cue, () => {
@@ -167,12 +185,20 @@ function flashSaved(): void {
   )
 }
 
-// While the tip points at Saved, the icon flashes, or the toast floats above the bar, scrolling doesn't take the bar away.
-watch(hidden, (isHidden) => {
-  if (isHidden && (tipOpen.value || flashing.value || removedTitle.value !== null)) {
-    hidden.value = false
-  }
-})
+/*
+ * The bar holds still — scrolling doesn't take it away — under a sheet, while
+ * it settles after one, while the icon flashes (briefly), and while the toast
+ * floats above it. When the hold ends, hide-on-scroll starts over from
+ * wherever the page is then.
+ *
+ * Not for the "Saved" tip: it lives inside the bar, so it slides away with it
+ * and comes back with it, and stays until the reader dismisses it — as
+ * production's tip scrolls away with the header it hangs from.
+ */
+const holdBar = computed(
+  () => barAway.value || settling.value || flashing.value || removedTitle.value !== null,
+)
+watch(holdBar, (hold) => (hideOnScroll.value = !hold), { immediate: true })
 
 /** The tab bar's Saved button: what the tip points at, and what flashes. */
 const savedButton = ref<ComponentPublicInstance | null>(null)
@@ -240,6 +266,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', scheduleMeasure)
   if (frame) cancelAnimationFrame(frame)
   window.clearTimeout(cueTimer)
+  window.clearTimeout(settleTimer)
   stopFlash()
 })
 
@@ -325,9 +352,10 @@ function onClick(item: TabItem): void {
       </CdxButton>
       <!--
         First save only: where Saved lives now. Rendered in place, inside the
-        fixed bar, so it's placed against the bar and stays put while the page
-        scrolls; teleported to the page, it would scroll away with it and jump
-        back on Codex's next position update.
+        fixed bar, so it's placed against the bar and moves with it: still while
+        the page scrolls, sliding away and back when the bar does. Teleported to
+        the page, it would scroll away with the page and jump back on Codex's
+        next position update.
       -->
       <CdxPopover
         v-model:open="tipOpen"
