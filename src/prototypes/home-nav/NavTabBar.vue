@@ -445,6 +445,20 @@ function onClick(item: TabItem): void {
   transform: translateY(100%);
 }
 
+/*
+ * The "Saved" tip rides along, but it sits above the bar, so the slide alone
+ * leaves it on screen until `visibility` cuts it at the end. It fades out over
+ * the same slide — same duration and curve, so they finish together — and
+ * back in as the bar returns.
+ */
+.nav-tab-bar__bar :deep(.nav-saved-tip) {
+  transition: opacity var(--transition-duration-medium, 250ms) cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.nav-tab-bar__bar--hidden :deep(.nav-saved-tip) {
+  opacity: 0;
+}
+
 /* At the end of the page: over its slot under the footer, following the scroll exactly — placed, not animated. */
 .nav-tab-bar__bar--docked {
   transition: none;
