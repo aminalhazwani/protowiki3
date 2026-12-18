@@ -14,14 +14,20 @@
  * drawn from Codex's bookmark list so the swap doesn't shift. Both custom
  * icons are SVGs in `./assets`, painted in the current colour through a CSS
  * mask, since Codex has neither.
+ *
+ * Saving an article echoes production (`./useSaveFeedback`): a bottom sheet
+ * confirms it, with the bar out of the way; closing the sheet brings the bar
+ * back and, the first time, a "Saved" tip points at its Saved button.
  */
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { CdxButton, CdxIcon } from '@wikimedia/codex'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { CdxButton, CdxIcon, CdxPopover, CdxToast } from '@wikimedia/codex'
 import {
   cdxIconBookmarkList,
+  cdxIconClose,
   cdxIconHome,
   cdxIconSearch,
+  cdxIconSuccess,
   type Icon,
 } from '@wikimedia/codex-icons'
 
@@ -32,6 +38,7 @@ import fullHouseSvg from './assets/full-house.svg'
 import savedPagesOutlineSvg from './assets/saved-pages-outline.svg'
 import { HOME_NAV_HOME_PATH, HOME_NAV_SAVED_PATH } from './navVariants'
 import { useHideOnScroll } from './useHideOnScroll'
+import { useSaveFeedback } from './useSaveFeedback'
 
 /** An SVG at its own size (`width` × `height`), centred in the 20px icon box. */
 interface CustomIcon {
@@ -67,10 +74,82 @@ const { lang } = useConfig()
 const searchOpen = ref(false)
 
 const hidden = useHideOnScroll(ref(true))
-// A new page starts with the bar in view.
+
+/* ── The article bookmark: production's sheets (saved / Unsave), then the "Saved" tip ── */
+
+const { sheet, tipOpen, closeSheet } = useSaveFeedback()
+
+/** The bar's slide (`--transition-duration-medium`), and a little to settle. */
+const SLIDE_MS = 300
+let tipTimer = 0
+
+/** The sheet, as a `v-model:open` for Codex's Popover; closing it may lead to the tip. */
+const sheetOpen = computed({
+  get: () => sheet.value !== null,
+  set: (open) => {
+    if (!open) onSheetClosed(true)
+  },
+})
+
+/**
+ * The article just unsaved, for production's "removed from your saved items"
+ * toast; `null` when it's gone. The toast floats just above the bar.
+ */
+const removedTitle = ref<string | null>(null)
+
+/** The bar is out of the way under a sheet. */
+const barAway = computed(() => sheetOpen.value)
+
+/** Unsave from the manage sheet, close it (the bar comes back), and say so. */
+function onUnsave(): void {
+  const closing = sheet.value
+  if (closing?.mode !== 'manage') return
+  closing.unsave()
+  onSheetClosed(false)
+  removedTitle.value = closing.title
+}
+
+/** The removed toast went, on its own or dismissed. */
+function onRemovedToastGone(): void {
+  removedTitle.value = null
+}
+
+// Saving again (or anything else in a sheet) replaces the toast.
+watch(sheetOpen, (open) => {
+  if (open) removedTitle.value = null
+})
+
+function onSheetClosed(showTip: boolean): void {
+  const tip = closeSheet(showTip)
+  // The bar comes back — even if the reader had scrolled it away before saving.
+  hidden.value = false
+  window.clearTimeout(tipTimer)
+  // Opened once the bar has slid in, so the tip is placed against where it rests.
+  if (tip) tipTimer = window.setTimeout(() => (tipOpen.value = true), SLIDE_MS)
+}
+
+// While the tip points at Saved, or the toast floats above it, scrolling doesn't take the bar away.
+watch(hidden, (isHidden) => {
+  if (isHidden && (tipOpen.value || removedTitle.value !== null)) hidden.value = false
+})
+
+/** The tab bar's Saved button: what the tip points at. */
+const savedButton = ref<ComponentPublicInstance | null>(null)
+
+function setTabRef(item: TabItem, el: unknown): void {
+  if (item.id === 'saved') savedButton.value = (el as ComponentPublicInstance | null) ?? null
+}
+
+// A new page starts with the bar in view; the sheet (its "saved items" link) and tip close.
 watch(
   () => route.fullPath,
-  () => (hidden.value = false),
+  () => {
+    hidden.value = false
+    if (sheetOpen.value) onSheetClosed(false)
+    removedTitle.value = null
+    window.clearTimeout(tipTimer)
+    tipOpen.value = false
+  },
 )
 
 /*
@@ -121,6 +200,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', scheduleMeasure)
   window.removeEventListener('resize', scheduleMeasure)
   if (frame) cancelAnimationFrame(frame)
+  window.clearTimeout(tipTimer)
 })
 
 /** Tabs that are pages, and where they lead. */
@@ -154,18 +234,22 @@ function onClick(item: TabItem): void {
 <template>
   <!-- In-flow slot the bar's height, under the footer: the page's end is never covered, and the bar docks here at the end. -->
   <div ref="slot" class="nav-tab-bar">
+    <!-- Out of the way while a save sheet or the removed toast is up, as in production. -->
     <nav
       class="nav-tab-bar__bar"
       :class="{
-        'nav-tab-bar__bar--hidden': hidden && dockOffset === null,
-        'nav-tab-bar__bar--docked': dockOffset !== null,
+        'nav-tab-bar__bar--hidden': barAway || (hidden && dockOffset === null),
+        'nav-tab-bar__bar--docked': !barAway && dockOffset !== null,
       }"
-      :style="dockOffset !== null ? { transform: `translateY(${dockOffset}px)` } : undefined"
+      :style="
+        !barAway && dockOffset !== null ? { transform: `translateY(${dockOffset}px)` } : undefined
+      "
       aria-label="Tab bar"
     >
       <CdxButton
         v-for="item in TABS"
         :key="item.id"
+        :ref="(el) => setTabRef(item, el)"
         class="nav-tab-bar__item"
         :class="{ 'nav-tab-bar__item--selected': isSelected(item) }"
         weight="quiet"
@@ -190,8 +274,81 @@ function onClick(item: TabItem): void {
         </span>
         <CdxIcon v-else class="nav-tab-bar__icon" :icon="iconFor(item) as Icon" />
       </CdxButton>
+      <!--
+        First save only: where Saved lives now. Rendered in place, inside the
+        fixed bar, so it's placed against the bar and stays put while the page
+        scrolls; teleported to the page, it would scroll away with it and jump
+        back on Codex's next position update.
+      -->
+      <CdxPopover
+        v-model:open="tipOpen"
+        class="nav-saved-tip"
+        :anchor="savedButton"
+        render-in-place
+        placement="top"
+        title="Saved"
+        :primary-action="{ label: 'OK', actionType: 'progressive' }"
+        stacked-actions
+        @primary="tipOpen = false"
+      >
+        Access all your saved pages from this menu.
+      </CdxPopover>
     </nav>
     <MobileSearchOverlay v-if="searchOpen" :lang="lang" @close="searchOpen = false" />
+
+    <!--
+      Production's bookmark sheets over the dimmed page: "added" confirms a save;
+      "manage" (the bookmark on a saved article) offers Unsave.
+    -->
+    <CdxPopover v-model:open="sheetOpen" use-bottom-sheet="always" class="nav-save-sheet">
+      <template #header>
+        <template v-if="sheet?.mode === 'added'">
+          <CdxIcon class="cdx-popover__header__icon nav-save-sheet__icon" :icon="cdxIconSuccess" />
+          <div class="cdx-popover__header__title">
+            {{ sheet.title }} added to
+            <RouterLink :to="HOME_NAV_SAVED_PATH">saved items</RouterLink>.
+          </div>
+        </template>
+        <div v-else class="cdx-popover__header__title">{{ sheet?.title }}</div>
+        <div class="cdx-popover__header__button-wrapper">
+          <CdxButton weight="quiet" aria-label="Close" @click="sheetOpen = false">
+            <CdxIcon :icon="cdxIconClose" />
+          </CdxButton>
+        </div>
+      </template>
+      <p class="nav-save-sheet__text">Organize your saved item into a collection</p>
+      <a
+        v-if="sheet?.mode === 'manage'"
+        href="#"
+        class="nav-save-sheet__action nav-save-sheet__action--destructive"
+        @click.prevent="onUnsave"
+      >
+        Unsave
+      </a>
+      <!-- Inert for now: just closes the sheet. -->
+      <a href="#" class="nav-save-sheet__action" @click.prevent="sheetOpen = false">
+        Create collection
+      </a>
+    </CdxPopover>
+
+    <!--
+      Production's note after Unsave. Standalone on <body>: a standalone toast
+      otherwise joins any CdxToastContainer on the page (the article header
+      has one), where it's laid out in the stack rather than over the bar.
+    -->
+    <CdxToast
+      v-if="removedTitle !== null"
+      class="nav-removed-toast"
+      standalone
+      target="body"
+      auto-dismiss
+      @user-dismissed="onRemovedToastGone"
+      @auto-dismissed="onRemovedToastGone"
+    >
+      <strong>{{ removedTitle }}</strong> has been removed from your
+      <RouterLink :to="HOME_NAV_SAVED_PATH">saved items</RouterLink>.
+    </CdxToast>
+
   </div>
 </template>
 
@@ -210,6 +367,7 @@ function onClick(item: TabItem): void {
   bottom: 0;
   z-index: var(--z-index-fixed, 200);
   display: flex;
+  justify-content: center;
   align-items: center;
   box-sizing: border-box;
   height: var(--nav-tab-bar-height);
@@ -254,11 +412,15 @@ function onClick(item: TabItem): void {
   }
 }
 
-/* CODEX+ Button: no tab-bar item — full-height, equal-width quiet buttons. */
+/*
+ * CODEX+ Button: no tab-bar item — full-height, equal-width quiet buttons,
+ * capped at about twice the bar's height (56px → 128px, the nearest size token)
+ * and centred as a group on wide screens.
+ */
 .nav-tab-bar__item.cdx-button {
   flex: 1 0 0;
   min-width: 0;
-  max-width: none;
+  max-width: var(--size-800, 128px);
   height: 100%;
   min-height: 0;
   padding: var(--spacing-25, 4px);
@@ -312,5 +474,89 @@ function onClick(item: TabItem): void {
 
 .nav-tab-bar__custom-icon-shape--flip:dir(rtl) {
   transform: scaleX(-1);
+}
+</style>
+
+<!-- The sheet and toast are teleported out of this component, so these can't be scoped. -->
+<style>
+/*
+ * CODEX+ Toast: production's "removed from your saved items" note has no icon,
+ * and centred, smaller text (Codex's small text style). It floats above the
+ * tab bar — Codex's 16px gap, over the bar's 56px (`--nav-tab-bar-height`,
+ * not in scope out here).
+ */
+.cdx-toast.nav-removed-toast {
+  bottom: calc(56px + var(--spacing-100, 16px));
+}
+
+.nav-removed-toast .cdx-message__icon,
+.nav-removed-toast .cdx-message__icon--vue {
+  display: none;
+}
+
+.nav-removed-toast .cdx-message__content,
+.nav-removed-toast .cdx-message__content > * {
+  font-size: var(--font-size-small, 0.875rem);
+  line-height: var(--line-height-small, 1.375rem);
+}
+
+/* No icon to clear (either side, for right-to-left). */
+.nav-removed-toast .cdx-message__content {
+  margin-inline: 0;
+  text-align: center;
+}
+
+.nav-save-sheet__icon.cdx-icon {
+  color: var(--color-icon-success, #099979);
+}
+
+.nav-save-sheet__text {
+  margin: 0;
+}
+
+/* Production: each action (Unsave, Create collection) sits under a rule. */
+.nav-save-sheet__action {
+  display: block;
+  margin-top: var(--spacing-100, 16px);
+  padding-top: var(--spacing-100, 16px);
+  border-top: var(--border-width-base, 1px) var(--border-style-base, solid)
+    var(--border-color-subtle, #c8ccd1);
+}
+
+/* CODEX+ Link: no destructive link in Codex; production's Unsave is red. */
+.nav-save-sheet__action--destructive,
+.nav-save-sheet__action--destructive:visited {
+  color: var(--color-destructive, #bf3c2c);
+}
+
+.nav-save-sheet__action--destructive:hover {
+  color: var(--color-destructive--hover, #9f3526);
+}
+
+.nav-save-sheet__action--destructive:active {
+  color: var(--color-destructive--active, #612419);
+}
+
+/*
+ * CODEX+ Popover: production's "Saved" tip is pale progressive blue, its arrow
+ * too, and about 260px wide (the nearest size token, 256px). `width`, not
+ * `max-width`: Codex sets an inline `max-width` from the space available.
+ */
+.cdx-popover.nav-saved-tip,
+.nav-saved-tip .cdx-popover__arrow {
+  background-color: var(--background-color-progressive-subtle, #f1f4fd);
+}
+
+.cdx-popover.nav-saved-tip {
+  width: var(--size-1600, 256px);
+}
+
+/*
+ * CODEX+ Popover: the arrow's base sits flush with the panel's outer edge, so
+ * the panel's 1px border shows as a line across it. Raised by that 1px (the
+ * offset is inline, so a margin), it covers the border and joins the panel.
+ */
+.nav-saved-tip .cdx-popover__arrow {
+  margin-bottom: var(--border-width-base, 1px);
 }
 </style>

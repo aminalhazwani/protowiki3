@@ -10,13 +10,14 @@
  * In every variant the user menu's first row (the account's name) leads to the
  * Home. Links that would leave the prototype are inert.
  */
-import { computed, markRaw } from 'vue'
+import { computed, markRaw, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { mergedLocationQuery } from '@/appearance/url-query'
 import ChromeFooter from '@/components/chrome/ChromeFooter.vue'
 import ChromeHeader from '@/components/chrome/ChromeHeader.vue'
 import ChromeWrapper from '@/components/chrome/ChromeWrapper.vue'
+import { ARTICLE_SAVE_HANDLERS } from '@/components/article/shared/articleSaveHandlers'
 import type { HeaderItem } from '@/components/header/headerItems'
 import { provideChromeSearchHandlers } from '@/composables/useChromeSearch'
 import { useConfig } from '@/composables/useConfig'
@@ -31,6 +32,7 @@ import {
   keepNavParam,
   useNavVariant,
 } from './navVariants'
+import { useSaveFeedback } from './useSaveFeedback'
 
 const props = withDefaults(
   defineProps<{
@@ -57,6 +59,25 @@ function openArticle(title: string | undefined): void {
 provideChromeSearchHandlers({
   onSelect: openArticle,
   onSubmit: ({ title }) => openArticle(title),
+})
+
+/*
+ * The article bookmark: with the tab bar, production's bottom sheets — saved,
+ * then the "Saved" tip; or Unsave — (`./useSaveFeedback`, drawn by
+ * `NavTabBar`); elsewhere the article header's usual toast and instant unsave.
+ */
+const saveFeedback = useSaveFeedback()
+provide(ARTICLE_SAVE_HANDLERS, {
+  onSaved: (title) => {
+    if (variant.value !== 'tab-bar') return false
+    saveFeedback.onSaved(title)
+    return true
+  },
+  onUnsaveRequest: (title, unsave) => {
+    if (variant.value !== 'tab-bar') return false
+    saveFeedback.onUnsaveRequest(title, unsave)
+    return true
+  },
 })
 
 const LEFT: HeaderItem[] = [{ type: 'component', component: markRaw(NavMainMenu) }]

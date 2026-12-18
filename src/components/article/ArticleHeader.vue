@@ -25,6 +25,7 @@ import {
   cdxIconUnStar,
 } from '@wikimedia/codex-icons'
 
+import { ARTICLE_SAVE_HANDLERS } from './shared/articleSaveHandlers'
 import {
   DEFAULT_ARTICLE_LANGUAGE_LINKS,
   type ArticleLanguageLink,
@@ -129,6 +130,8 @@ const isBookmarked = computed(() =>
   pageListContains(currentUserPageLists.value.readingList, pageTitle.value),
 )
 const showSavedToast = ref(false)
+/** A prototype's own save / unsave flow, if it provides one (see `./shared/articleSaveHandlers`). */
+const saveHandlers = inject(ARTICLE_SAVE_HANDLERS, null)
 
 function onWatchClick() {
   toggleCurrentUserPageInList('watchlist', pageTitle.value, { prepend: true })
@@ -136,10 +139,21 @@ function onWatchClick() {
 }
 
 function onBookmarkClick() {
+  const title = pageTitle.value
+  // Toggles off — only if still saved, so a late call can't save it again.
+  const unsave = () => {
+    if (pageListContains(currentUserPageLists.value.readingList, title)) {
+      toggleCurrentUserPageInList('readingList', title, { prepend: true })
+    }
+  }
+  if (isBookmarked.value && saveHandlers?.onUnsaveRequest?.(title, unsave)) {
+    emit('bookmarkClick')
+    return
+  }
   const before = currentUserPageLists.value.readingList.length
   toggleCurrentUserPageInList('readingList', pageTitle.value, { prepend: true })
   if (currentUserPageLists.value.readingList.length > before) {
-    showSavedToast.value = true
+    if (!saveHandlers?.onSaved?.(pageTitle.value)) showSavedToast.value = true
   }
   emit('bookmarkClick')
 }
