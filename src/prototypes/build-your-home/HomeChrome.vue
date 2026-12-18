@@ -4,8 +4,8 @@
  * (`HomeTabBar`) on mobile. The tab bar holds Search, so Minerva's header
  * drops its own search button. Vector is `ChromeWrapper` as it is.
  *
- * Search gets one more row under its results: "Explore <query> on Home". It
- * previews the query's topic (its first suggestion, when there is one) in
+ * Search gets a small "Explore" button inside its field (in place of Vector's
+ * Search button and Minerva's clear button) once there's a query. It previews the query's topic (its first suggestion, when there is one) in
  * `TopicPreviewDialog`, whose "Pin to Home" opens a topic tab for it and goes
  * to it; closing the preview any other way pins nothing.
  *
@@ -15,7 +15,6 @@
  */
 import { computed, ref, useSlots } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { cdxIconHome } from '@wikimedia/codex-icons'
 
 import ChromeFooter from '@/components/chrome/ChromeFooter.vue'
 import ChromeHeader from '@/components/chrome/ChromeHeader.vue'
@@ -79,16 +78,14 @@ function pinTopic(topic: string): void {
   void router.push({ path: topicPath(topic), query: route.query })
 }
 
-// A pick or Enter opens the article in this prototype; plus the Explore row.
+// A pick or Enter opens the article in this prototype; plus the Explore button.
 provideChromeSearchHandlers({
   onSelect: openArticle,
   onSubmit: ({ title }) => openArticle(title),
   actions: [
     {
-      key: 'explore-on-home',
-      icon: cdxIconHome,
-      prefix: 'Explore',
-      suffix: 'on Home',
+      key: 'explore',
+      label: 'Explore',
       onSelect(query, topTitle) {
         previewTopic.value = topTitle ?? query
         previewOpen.value = true

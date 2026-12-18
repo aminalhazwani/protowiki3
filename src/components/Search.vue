@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
+  CdxButton,
   CdxTypeaheadSearch,
   type SearchResult,
   type SearchResultClickEvent,
 } from '@wikimedia/codex'
-import type { Icon } from '@wikimedia/codex-icons'
 
 import type { ChromeSearchAction } from '@/composables/useChromeSearch'
 import { wikimediaApiFetchHeaders, wikiHostFromLang } from '@/config'
@@ -48,9 +48,9 @@ interface Props {
    */
   fulltextFooter?: boolean
   /**
-   * Extra rows after the suggestions (`ChromeSearchAction`, from the chrome
-   * search handlers): the action's icon where a thumbnail goes, then
-   * "prefix query suffix". Picking one runs it instead of opening an article.
+   * Small buttons inside the field, at its end, once there's a query
+   * (`ChromeSearchAction`, from the chrome search handlers). Pair with
+   * `useButton: false`: they stand where the Search button would.
    */
   actions?: ChromeSearchAction[]
 }
@@ -129,9 +129,7 @@ class OpenSearchFetchError extends Error {
   }
 }
 
-/* ── Footer and action rows ───────────────────────────────────────────────── */
-
-const ACTION_VALUE_PREFIX = 'protowiki-action:'
+/* ── Footer row and field actions ─────────────────────────────────────────── */
 
 /** Codex's value for its search footer row (`MenuFooterValue`, not exported). */
 const MenuFooterValue = 'cdx-menu-footer-item'
@@ -151,69 +149,21 @@ const searchFooterUrl = computed(() => {
   return `https://${wikiHostFromLang(lang.value)}/w/index.php?${params.toString()}`
 })
 
-/**
- * A row's icon as an image Codex can show in the thumbnail slot (with
- * `show-thumbnail` on, menu items draw a thumbnail, never an icon): the 20px
- * glyph centred in a 40×20 strip, as the footer's icon sits in its 40px slot,
- * in Codex's subtle text colour.
- */
-function iconThumbnail(icon: Icon): string {
-  const glyph =
-    typeof icon === 'string'
-      ? icon
-      : ((icon as { ltr?: string; default?: string }).ltr ??
-        (icon as { default?: string }).default ??
-        '')
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="-10 0 40 20" fill="#54595d">${glyph}</svg>`
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`
-}
+const menuItems = computed(() => suggestions.value)
 
-const actionItems = computed<SearchResult[]>(() => {
-  const query = suggestionsQuery.value
-  if (!query || !props.actions.length) return []
-  return props.actions.map((action) => ({
-    value: `${ACTION_VALUE_PREFIX}${action.key}`,
-    // Codex draws these as three spans: "prefix", the query, then "suffix".
-    label: action.prefix,
-    match: query,
-    supportingText: action.suffix,
-    // Inert, like the suggestions' `#`; also the CSS hook for the row's icon.
-    url: `#protowiki-action-${action.key}`,
-    thumbnail: { url: iconThumbnail(action.icon) },
-  }))
-})
+/** What's in the field now (Codex's live value, ahead of the debounced `@input`). */
+const fieldQuery = computed(() => (typeaheadRef.value?.inputValue ?? '').trim())
 
-const menuItems = computed(() => [...suggestions.value, ...actionItems.value])
+const showActions = computed(() => props.actions.length > 0 && fieldQuery.value.length > 0)
 
-/*
- * Arrowing onto a row puts its label in the box (Codex does it for every
- * result, but not its footer). An action's label ("Explore") isn't a search:
- * keep the query there instead, as the footer does.
- */
-watch(
-  () => typeaheadRef.value?.inputValue,
-  (value) => {
-    const typeahead = typeaheadRef.value
-    if (!typeahead || !value) return
-    if (actionItems.value.some((item) => item.label === value)) {
-      typeahead.inputValue = suggestionsQuery.value
-    }
-  },
-)
-
-function actionFor(value: unknown): ChromeSearchAction | undefined {
-  const key = String(value ?? '')
-  if (!key.startsWith(ACTION_VALUE_PREFIX)) return undefined
-  return props.actions.find((action) => action.key === key.slice(ACTION_VALUE_PREFIX.length))
-}
-
-/** Runs a picked action row: the query it was shown for, and the first suggestion. */
+/** Runs a field action: the query in the field, and the first suggestion when it's for that query. */
 function runAction(action: ChromeSearchAction): void {
-  const query = suggestionsQuery.value
-  const topTitle = firstSuggestionTitle()
+  const query = fieldQuery.value
+  if (!query) return
+  const topTitle = suggestionsQuery.value === query ? firstSuggestionTitle() : undefined
   pendingSubmitQuery = null
   clearSearchInput()
-  if (query) action.onSelect(query, topTitle)
+  action.onSelect(query, topTitle)
 }
 
 function openFulltextSearch(): void {
@@ -224,21 +174,13 @@ function openFulltextSearch(): void {
 }
 
 /**
- * A row picked from the keyboard (Codex puts its value in `selection`): the
- * footer or an action, rather than an article. True when it was handled.
+ * The footer row picked from the keyboard (Codex puts its value in
+ * `selection`), rather than an article. True when it was handled.
  */
 function handleSpecialSelection(): boolean {
-  const selection = typeaheadRef.value?.selection
-  if (selection === MenuFooterValue) {
-    openFulltextSearch()
-    return true
-  }
-  const action = actionFor(selection)
-  if (action) {
-    runAction(action)
-    return true
-  }
-  return false
+  if (typeaheadRef.value?.selection !== MenuFooterValue) return false
+  openFulltextSearch()
+  return true
 }
 
 /** Codex figures render at 40px; fetch larger for sharp downscaling on retina. */
@@ -512,7 +454,7 @@ async function onInput(value: string) {
  * changes the URL's hash, which the router reads as a navigation back to the
  * current page: while the picked article's route is still loading (its first
  * visit), that cancels the navigation `select` started. Keep the click, drop
- * the link-follow. Action rows link to `#protowiki-action-…`, the same way.
+ * the link-follow.
  *
  * The search footer is a real link to the wiki: it opens in a new tab, so the
  * prototype stays. Listened for while capturing: Codex stops the footer's
@@ -534,11 +476,6 @@ function onSearchResultClick(payload: SearchResultClickEvent) {
   if (!result) return
   // The footer is handled where its click lands (`onRootClick`).
   if (result.value === MenuFooterValue) return
-  const action = actionFor(result.value)
-  if (action) {
-    runAction(action)
-    return
-  }
   const title = resultTitle(result)
   if (!title) return
 
@@ -581,7 +518,7 @@ function handleTypeaheadSubmit(payload: SearchResultClickEvent) {
 <template>
   <div
     class="search-bar"
-    :class="{ 'search-bar--has-actions': fulltextFooter && actionItems.length }"
+    :class="{ 'search-bar--has-actions': showActions }"
     :data-skin="props.skin"
     :data-theme="props.theme"
     @click.capture="onRootClick"
@@ -603,75 +540,44 @@ function handleTypeaheadSubmit(payload: SearchResultClickEvent) {
         Search for pages containing <strong>{{ searchQuery }}</strong>
       </template>
     </CdxTypeaheadSearch>
+
+    <!-- mousedown.prevent: the field keeps focus, so its menu doesn't close under the click. -->
+    <span v-if="showActions" class="search-bar__actions">
+      <CdxButton
+        v-for="action in props.actions"
+        :key="action.key"
+        size="small"
+        @mousedown.prevent
+        @click="runAction(action)"
+      >
+        {{ action.label }}
+      </CdxButton>
+    </span>
   </div>
 </template>
 
 <style scoped>
 .search-bar {
+  position: relative;
   display: block;
   width: 100%;
 }
 
 /*
- * An action row reads like Codex's footer, "Search for pages containing
- * <query>": regular text with only the query in bold (the label, Codex's
- * `match` and `supportingText` spans, restyled), and its icon bare in a 40×20
- * slot (no thumbnail frame), so the row is the footer's height.
+ * Field actions sit inside the input, at its end, centred on its 32px; the
+ * input's text stops short of them.
  */
-.search-bar :deep(a[href^='#protowiki-action-'] .cdx-menu-item__text__label) {
-  font-weight: var(--font-weight-normal);
-}
-
-.search-bar :deep(a[href^='#protowiki-action-'] .cdx-menu-item__text__match) {
-  font-weight: var(--font-weight-bold);
-}
-
-.search-bar :deep(a[href^='#protowiki-action-'] .cdx-menu-item__text__supporting-text) {
-  font-size: inherit;
-  color: inherit;
-}
-
-.search-bar :deep(a[href^='#protowiki-action-'] .cdx-thumbnail),
-.search-bar :deep(a[href^='#protowiki-action-'] .cdx-thumbnail__image),
-.search-bar :deep(a[href^='#protowiki-action-'] .cdx-thumbnail__placeholder) {
-  width: var(--size-250);
-  min-width: var(--size-250);
-  height: var(--size-125);
-  min-height: var(--size-125);
-  border-color: transparent;
-  background-color: transparent;
-}
-
-/*
- * CODEX+ CdxTypeaheadSearch: one footer row only. With the full-text footer
- * on, the action row joins it in the strip Codex pins under the results:
- * the footer row grows by one row (Codex measures it and keeps that much room
- * under the list), and the action row sits in that space, under "Search for
- * pages containing". One divider above both. 38px: Codex's footer row (8px
- * padding around a 22px line). Room for one action row.
- */
-.search-bar--has-actions
-  :deep(.cdx-menu--has-footer .cdx-menu__listbox > .cdx-menu-item:last-of-type) {
-  padding-bottom: 38px;
-}
-
-.search-bar--has-actions
-  :deep(.cdx-menu__listbox > .cdx-menu-item:has(> a[href^='#protowiki-action-'])) {
+.search-bar__actions {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  z-index: 1;
-  box-sizing: border-box;
-  width: 100%;
-  height: 38px;
+  top: 0;
+  inset-inline-end: var(--spacing-25);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-25);
+  height: var(--size-200);
 }
 
-/* Opaque, so the footer's highlight (its row now runs under this one) stays in its own row. */
-.search-bar--has-actions
-  :deep(
-    .cdx-menu__listbox
-      > .cdx-menu-item:has(> a[href^='#protowiki-action-']):not(.cdx-menu-item--highlighted)
-  ) {
-  background-color: var(--background-color-base);
+.search-bar--has-actions :deep(.cdx-search-input .cdx-text-input__input) {
+  padding-inline-end: var(--size-500);
 }
 </style>

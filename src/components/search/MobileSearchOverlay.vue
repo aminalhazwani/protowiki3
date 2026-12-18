@@ -10,8 +10,10 @@
  *
  * Under the results, as production has it: "Search for pages containing
  * <query>", which opens the wiki's full-text search in a new tab (the
- * prototype has no results page). Then any rows the prototype adds through
- * the handlers' `actions`.
+ * prototype has no results page).
+ *
+ * A prototype's `actions` (from the handlers) are small buttons inside the
+ * field, at its end, where the clear button would be.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { CdxButton, CdxIcon, CdxProgressBar, CdxTextInput } from '@wikimedia/codex'
@@ -107,6 +109,8 @@ function onInput(event: Event): void {
 
 const trimmedQuery = computed(() => query.value.trim())
 
+const actions = computed(() => chromeSearchHandlers?.actions ?? [])
+
 /** The wiki's full-text search for the query (Special:Search, articles only). */
 const fulltextHref = computed(() => {
   const params = new URLSearchParams({
@@ -198,9 +202,22 @@ onBeforeUnmount(() => {
           input-type="search"
           :placeholder="props.placeholder"
           :aria-label="props.placeholder"
-          clearable
+          :clearable="!actions.length"
+          :class="{ 'mobile-search__input--has-actions': actions.length }"
           @input="onInput"
         />
+        <!-- mousedown.prevent: the field keeps focus (and the keyboard stays up) until the action runs. -->
+        <span v-if="actions.length && trimmedQuery" class="mobile-search__actions">
+          <CdxButton
+            v-for="action in actions"
+            :key="action.key"
+            size="small"
+            @mousedown.prevent
+            @click="runAction(action)"
+          >
+            {{ action.label }}
+          </CdxButton>
+        </span>
       </form>
 
       <!--
@@ -235,17 +252,6 @@ onBeforeUnmount(() => {
               Search for pages containing <strong>{{ trimmedQuery }}</strong>
             </span>
           </a>
-        </li>
-        <li v-for="action in chromeSearchHandlers?.actions ?? []" :key="action.key">
-          <button type="button" class="mobile-search__footer-item" @click="runAction(action)">
-            <span class="mobile-search__footer-icon">
-              <CdxIcon :icon="action.icon" />
-            </span>
-            <span class="mobile-search__footer-label">
-              {{ action.prefix }} <strong>{{ trimmedQuery }}</strong
-              >{{ action.suffix ? ` ${action.suffix}` : '' }}
-            </span>
-          </button>
         </li>
       </ul>
     </div>
@@ -288,8 +294,24 @@ onBeforeUnmount(() => {
 }
 
 .mobile-search__field {
+  position: relative;
   flex: 1;
   min-width: 0;
+}
+
+/* Field actions sit inside the input, at its end, centred on its height; the text stops short of them. */
+.mobile-search__actions {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-end: var(--spacing-25);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-25);
+}
+
+.mobile-search__input--has-actions :deep(.cdx-text-input__input) {
+  padding-inline-end: var(--size-500);
 }
 
 /*
@@ -331,13 +353,8 @@ onBeforeUnmount(() => {
   gap: var(--spacing-35);
   width: 100%;
   padding: var(--spacing-35) var(--spacing-100);
-  border: 0;
-  background: none;
   color: var(--color-base);
-  font: inherit;
-  text-align: start;
   text-decoration: none;
-  cursor: pointer;
 }
 
 .mobile-search__footer-item:visited,

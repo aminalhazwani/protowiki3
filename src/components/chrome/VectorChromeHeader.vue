@@ -187,8 +187,9 @@ function goToSavedPages(): void {
         @keydown.esc="searchOpen = false"
       >
         <div class="vector-chrome-header__search">
+          <!-- A prototype's field actions stand where the Search button would. -->
           <Search
-            use-button
+            :use-button="!chromeSearchHandlers?.actions?.length"
             auto-expand-width
             fulltext-footer
             :actions="chromeSearchHandlers?.actions"

@@ -1,6 +1,5 @@
 import { inject, provide, type InjectionKey } from 'vue'
 import { useRoute } from 'vue-router'
-import type { Icon } from '@wikimedia/codex-icons'
 
 import type { SearchSubmitPayload } from '@/components/Search.vue'
 import { useWikiPageTitleQuery } from '@/composables/useWikiPageTitleQuery'
@@ -11,14 +10,14 @@ import {
 } from '@/composables/webTemplatePaths'
 
 /**
- * An extra row under the mobile search results, after "Search for pages
- * containing …": `prefix`, the query in bold, then `suffix`.
+ * A small button inside the search field, at its end, shown once there's a
+ * query: on Vector it takes the Search button's place, on Minerva the clear
+ * button's.
  */
 export interface ChromeSearchAction {
   key: string
-  icon: Icon
-  prefix: string
-  suffix?: string
+  /** The button's text, e.g. "Explore". */
+  label: string
   /** `topTitle`: the first suggestion, when the results are for this query. */
   onSelect: (query: string, topTitle?: string) => void
 }
@@ -26,7 +25,7 @@ export interface ChromeSearchAction {
 export interface ChromeSearchHandlers {
   onSelect?: (title: string) => void
   onSubmit?: (payload: SearchSubmitPayload) => void
-  /** Rows a prototype adds under the mobile search results (Minerva only). */
+  /** Buttons a prototype adds inside the search field (Vector and Minerva). */
   actions?: ChromeSearchAction[]
 }
 
