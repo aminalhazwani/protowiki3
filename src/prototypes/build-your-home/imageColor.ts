@@ -5,7 +5,8 @@
  * extension, `ShareCard/utils/averageColor.js` and `ShareCardGraphic.vue`):
  *
  * - The colour is the **mean of the image's pixels, weighted by opacity**, read
- *   from a canvas. The image is loaded with `crossOrigin = 'anonymous'`
+ *   from a canvas. Here, of its **bottom half** only: the overlay meets the
+ *   picture's foot, so that's the colour it should carry on. The image is loaded with `crossOrigin = 'anonymous'`
  *   (upload.wikimedia.org sends CORS headers), or its pixels can't be read.
  * - Dark or light by the **W3C AERT brightness test**:
  *   `(r·299 + g·587 + b·114) / 1000 < 128` is dark.
@@ -121,7 +122,7 @@ export function colorsFor(mean: Rgb): ImageColor {
   return { background: hex(mean), text: hex(text), isDark, contrast: contrast(text, mean) }
 }
 
-/** Mean colour of a loaded image's pixels, weighted by opacity; null if unreadable. */
+/** Mean colour of a loaded image's bottom half, weighted by opacity; null if unreadable. */
 function averageColor(img: HTMLImageElement): Rgb | null {
   const scale = Math.min(1, SAMPLE / Math.max(img.naturalWidth, img.naturalHeight))
   const width = Math.max(1, Math.round(img.naturalWidth * scale))
@@ -133,9 +134,11 @@ function averageColor(img: HTMLImageElement): Rgb | null {
   if (!context) return null
   context.drawImage(img, 0, 0, width, height)
 
+  // The bottom half: the rows the overlay grows out of.
+  const top = Math.floor(height / 2)
   let data: Uint8ClampedArray
   try {
-    data = context.getImageData(0, 0, width, height).data
+    data = context.getImageData(0, top, width, height - top).data
   } catch {
     return null // Not CORS-enabled.
   }

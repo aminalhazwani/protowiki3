@@ -60,6 +60,7 @@ import { changeSizeLabel } from './changeInWords'
 import ChangeSize from './ChangeSize.vue'
 import { ARTICLE_PATH } from './homeRoutes'
 import { cachedImageColor, imageColor, type ImageColor } from './imageColor'
+import { imageCardTuningStyle } from './imageCardTuning'
 import { imageFile, type TopicItem, type TopicItemKind } from './topicFeed'
 import TopicFeedWork from './TopicFeedWork.vue'
 import { squareCropFocus, type CropFocus } from './smartCrop'
@@ -170,8 +171,10 @@ function overlayStyle(item: TopicItem): Record<string, string> {
   const color = item.kind === 'image' && item.image ? imageColors.value.get(item.image.url) : null
   if (item.kind !== 'image' || !item.image) return {}
   return {
-    // Height over width, for the overlay's pull over the picture's bottom quarter.
+    // Height over width, for the text's pull over the picture's last tenth.
     '--topic-card-hw': String(item.image.height / item.image.width),
+    // The picture again, for the blurred copy its foot fades through.
+    '--topic-image-url': `url(${JSON.stringify(item.image.url)})`,
     ...(color ? { '--topic-image-overlay': color.background, '--topic-image-text': color.text } : {}),
   }
 }
@@ -430,7 +433,7 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 </script>
 
 <template>
-  <div ref="root" class="topic-feed" :aria-busy="loading">
+  <div ref="root" class="topic-feed" :style="imageCardTuningStyle()" :aria-busy="loading">
     <CdxMessage v-if="error && !loading" type="error">{{ error }}</CdxMessage>
 
     <div v-else-if="loading" class="topic-feed__board" aria-hidden="true">
@@ -468,6 +471,8 @@ function onClick(event: MouseEvent, item: TopicItem): void {
                 'topic-feed__card--quote': item.kind === 'quote',
                 'topic-feed__card--read': item.kind === 'read',
                 'topic-feed__card--image': item.kind === 'image' && !!picture(item),
+                'topic-feed__card--landscape':
+                  item.kind === 'image' && !!item.image && item.image.width > item.image.height,
                 'topic-feed__card--work': !!item.work,
               }"
               :style="[clampStyle(item), overlayStyle(item)]"
@@ -755,77 +760,73 @@ function onClick(event: MouseEvent, item: TopicItem): void {
 
 /*
  * CODEX+ CdxCard: no full-bleed variant. A Commons card is its picture, edge to
- * edge and in its own shape, with no border (Codex's corner radius stays; a
- * focus ring stands in for the border's focus colour). Its text sits on the
- * image's colour, which carries on below the picture, so the overlay covers
- * at most the bottom quarter of the image.
+ * edge and in its own shape, inside Codex's border (it keeps white pictures
+ * from melting into the page). Its text sits on the image's colour (sampled
+ * from the picture's bottom half), which is the card's own background: the
+ * picture blurs and fades into it, and it carries on below for the text.
  */
 .topic-feed__card--image.cdx-card {
   overflow: clip;
   padding: 0;
-  border-width: 0;
   background-color: var(--topic-image-overlay, var(--background-color-neutral-subtle));
   transition: background-color var(--transition-duration-medium) var(--transition-timing-function-system);
-}
-
-.topic-feed__card--image.cdx-card:focus-visible {
-  outline: var(--border-width-thick) var(--border-style-base) var(--outline-color-progressive--focus);
-  outline-offset: var(--border-width-thick);
 }
 
 .topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail) {
+  position: relative;
+  isolation: isolate;
   margin: 0;
 }
 
+/*
+ * The picture's foot fades out to the card's colour, through a blurred copy of
+ * itself: sharp → soft → the colour, with no edge anywhere. The fades' masks,
+ * the blur and the text's rise come from the feed's root
+ * (`imageCardTuning.ts`).
+ */
 .topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail .cdx-thumbnail__image),
 .topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail .cdx-thumbnail__placeholder) {
+  position: relative;
+  z-index: 1;
   border: 0;
   border-radius: 0;
+  mask-image: var(--topic-image-sharp-mask);
+}
+
+/* Landscape pictures are short: their fade is a smaller zone of its own. */
+.topic-feed__card--landscape {
+  --topic-image-sharp-mask: var(--topic-image-sharp-mask-landscape);
+  --topic-image-blur-mask: var(--topic-image-blur-mask-landscape);
 }
 
 /*
- * The overlay: full width (Codex aligns a card's parts to the start), pulled
- * up over the picture by a quarter of the image's height (a vertical margin's
- * percentage is of the card's width, hence × height / width), or by the fade at
- * least, on very wide images. Its colour fades in from transparent over
- * --spacing-400, so it grows out of the picture: an eased fade (an ease-in-out
- * sine in eleven stops, after Andreas Larsen's "easing gradients"), so it has
- * no visible edge where a linear one starts and stops; half of it is above
- * the text box, a near-invisible tail over the picture. It sits on a masked layer
- * behind the text, so the text isn't faded and the colour can ease in from
- * the neutral background.
+ * The blurred copy, under the picture, cropped as Codex crops it (cover,
+ * centred). The mask is applied after the blur, so the copy's own blurred
+ * edges fade out with it.
+ */
+.topic-feed__card--image :deep(.cdx-card__thumbnail.cdx-thumbnail)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--topic-image-url) center / cover no-repeat;
+  filter: blur(var(--topic-image-blur));
+  mask-image: var(--topic-image-blur-mask);
+  pointer-events: none;
+}
+
+/*
+ * The text: full width (Codex aligns a card's parts to the start), its first
+ * line over the picture's foot, where it has nearly faded out (a vertical
+ * margin's percentage is of the card's width, hence × height / width).
+ * Positioned, so it paints over the picture.
  */
 .topic-feed__card--image :deep(.cdx-card__text) {
   position: relative;
-  isolation: isolate;
   align-self: stretch;
   flex-grow: 0;
-  margin-top: min(calc(var(--topic-card-hw) * -25%), calc(-1 * var(--spacing-200)));
-  padding: var(--spacing-200) var(--spacing-75) var(--spacing-75);
-}
-
-.topic-feed__card--image :deep(.cdx-card__text)::before {
-  content: '';
-  position: absolute;
-  /* The fade's top half rises above the text box, over the picture. */
-  inset: calc(-1 * var(--spacing-200)) 0 0;
-  z-index: -1;
-  background-color: var(--topic-image-overlay, var(--background-color-neutral-subtle));
-  mask-image: linear-gradient(
-    to bottom,
-    rgb(0 0 0 / 0.000) calc(var(--spacing-400) * 0),
-    rgb(0 0 0 / 0.024) calc(var(--spacing-400) * 0.1),
-    rgb(0 0 0 / 0.095) calc(var(--spacing-400) * 0.2),
-    rgb(0 0 0 / 0.206) calc(var(--spacing-400) * 0.3),
-    rgb(0 0 0 / 0.345) calc(var(--spacing-400) * 0.4),
-    rgb(0 0 0 / 0.500) calc(var(--spacing-400) * 0.5),
-    rgb(0 0 0 / 0.655) calc(var(--spacing-400) * 0.6),
-    rgb(0 0 0 / 0.794) calc(var(--spacing-400) * 0.7),
-    rgb(0 0 0 / 0.905) calc(var(--spacing-400) * 0.8),
-    rgb(0 0 0 / 0.976) calc(var(--spacing-400) * 0.9),
-    rgb(0 0 0 / 1.000) calc(var(--spacing-400) * 1)
-  );
-  transition: background-color var(--transition-duration-medium) var(--transition-timing-function-system);
+  margin-top: calc(var(--topic-card-hw) * -1 * var(--topic-text-overlap) - var(--topic-text-padding));
+  padding: var(--topic-text-padding) var(--spacing-75) var(--spacing-75);
 }
 
 /* One colour for all its text, chosen for AA contrast on the overlay (`imageColor.ts`). */
