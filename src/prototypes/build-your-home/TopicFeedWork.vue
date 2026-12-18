@@ -15,28 +15,26 @@ import type { TopicWork } from './topicFeed'
 const props = defineProps<{
   title: string
   work: TopicWork
-  /** What picks the cover's colour: the page, so two editions of one work differ. */
+  /** What picks the cover's shade: the page, so two editions of one work differ. */
   seed?: string
 }>()
 
 /**
- * Codex's presentational colour options. Each hue's background and text
- * tokens are made to pair, and both follow the theme: a pale cover with a deep
- * title in light, a deep cover with a pale title in dark.
+ * Codex's neutral greys, so a book reads as a quiet object rather than a
+ * colour swatch. Covers vary between the two neutral backgrounds and the three
+ * lighter spine greys from the border ramp; the title is always the base text colour.
+ * All follow the theme (pale covers with dark text in light, the reverse in
+ * dark).
  */
-const HUES = [
-  'red',
-  'orange',
-  'yellow',
-  'lime',
-  'green',
-  'blue',
-  'purple',
-  'pink',
-  'maroon',
+const SHADES = [
+  { cover: 'background-color-neutral-subtle', accent: 'border-color-subtle' },
+  { cover: 'background-color-neutral-subtle', accent: 'border-color-base' },
+  { cover: 'background-color-neutral', accent: 'border-color-subtle' },
+  { cover: 'background-color-neutral', accent: 'border-color-base' },
+  { cover: 'background-color-neutral', accent: 'border-color-interactive' },
 ] as const
 
-/** A stable hash, so a title keeps its colour from one visit to the next. */
+/** A stable hash, so a title keeps its shade from one visit to the next. */
 function hash(text: string): number {
   let h = 2166136261
   for (const ch of text) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619) >>> 0
@@ -44,11 +42,11 @@ function hash(text: string): number {
 }
 
 const coverStyle = computed(() => {
-  const hue = HUES[hash(props.seed ?? props.title) % HUES.length]
+  const shade = SHADES[hash(props.seed ?? props.title) % SHADES.length]
   return {
-    '--topic-work-cover': `var(--background-color-option-${hue})`,
-    '--topic-work-ink': `var(--color-option-${hue})`,
-    '--topic-work-accent': `var(--border-color-option-${hue})`,
+    '--topic-work-cover': `var(--${shade.cover})`,
+    '--topic-work-ink': 'var(--color-base)',
+    '--topic-work-accent': `var(--${shade.accent})`,
   }
 })
 
