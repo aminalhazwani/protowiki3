@@ -33,6 +33,15 @@ export function hasTabBar(variant: NavVariant): boolean {
   return variant === 'tab-bar' || variant === 'tab-bar-2'
 }
 
+/**
+ * Variants where the article bookmark gets production's save sheets, removed
+ * toast and first-save cue (`./useSaveFeedback`); the others keep the article
+ * header's toast.
+ */
+export function hasSaveSheets(variant: NavVariant): boolean {
+  return variant === 'production' || hasTabBar(variant)
+}
+
 export function isNavVariant(value: unknown): value is NavVariant {
   return NAV_VARIANTS.some((variant) => variant.id === value)
 }

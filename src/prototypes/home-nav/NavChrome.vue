@@ -25,11 +25,13 @@ import { provideChromeSearchHandlers } from '@/composables/useChromeSearch'
 import { useConfig } from '@/composables/useConfig'
 
 import NavMainMenu from './NavMainMenu.vue'
+import NavSaveSheets from './NavSaveSheets.vue'
 import NavTabBar from './NavTabBar.vue'
 import NavUserMenu from './NavUserMenu.vue'
 import {
   HOME_NAV_HOME_PATH,
   HOME_NAV_PATH,
+  hasSaveSheets,
   hasTabBar,
   isHomeNavHref,
   keepNavParam,
@@ -65,19 +67,20 @@ provideChromeSearchHandlers({
 })
 
 /*
- * The article bookmark: with the tab bar, production's bottom sheets — saved,
- * then the "Saved" tip; or Unsave — (`./useSaveFeedback`, drawn by
- * `NavTabBar`); elsewhere the article header's usual toast and instant unsave.
+ * The article bookmark: in Production and the tab bar variants, production's
+ * bottom sheets — saved, then the first-save cue; or Unsave, then the removed
+ * toast — (`./useSaveFeedback`, drawn by `NavSaveSheets`); elsewhere the
+ * article header's usual toast and instant unsave.
  */
 const saveFeedback = useSaveFeedback()
 provide(ARTICLE_SAVE_HANDLERS, {
   onSaved: (title) => {
-    if (!hasTabBar(variant.value)) return false
+    if (!hasSaveSheets(variant.value)) return false
     saveFeedback.onSaved(title)
     return true
   },
   onUnsaveRequest: (title, unsave) => {
-    if (!hasTabBar(variant.value)) return false
+    if (!hasSaveSheets(variant.value)) return false
     saveFeedback.onUnsaveRequest(title, unsave)
     return true
   },
@@ -151,6 +154,7 @@ function onClick(event: MouseEvent): void {
       <template #footer>
         <ChromeFooter :last-edited-notice="props.lastEditedNotice" :username="displayName" />
         <NavTabBar v-if="hasTabBar(variant)" />
+        <NavSaveSheets v-if="hasSaveSheets(variant)" :above-tab-bar="hasTabBar(variant)" />
       </template>
     </ChromeWrapper>
   </div>

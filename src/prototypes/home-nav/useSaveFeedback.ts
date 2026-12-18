@@ -1,20 +1,22 @@
 import { ref } from 'vue'
 
 /**
- * The bookmark's bottom sheets in the tab bar variants, echoing production
- * Minerva:
+ * The article bookmark's feedback, echoing production Minerva, in the
+ * Production and tab bar variants:
  *
- * - **added** — saving an article confirms it; after the reader closes the
- *   sheet, the first time only, a "Saved" tip points at the tab bar's Saved
- *   button ("Home in tab bar 2" flashes that button's icon instead, also the
- *   first time only).
- * - **manage** — pressing the bookmark on a saved article doesn't unsave it
- *   at once: the sheet offers Unsave (and Create collection).
+ * - **added** sheet — saving an article confirms it. After the reader closes
+ *   it, the first time only, a cue shows where saved pages live: a "Saved" tip
+ *   on the user menu (Production) or on the tab bar's Saved button ("Home in
+ *   tab bar"), or a flash of that button's icon ("Home in tab bar 2").
+ * - **manage** sheet — pressing the bookmark on a saved article doesn't unsave
+ *   it at once: the sheet offers Unsave (and Create collection).
+ * - **removed** toast — after Unsave.
  *
- * `NavChrome` feeds bookmark presses in; `NavTabBar` renders the sheet and tip.
+ * `NavChrome` feeds bookmark presses in; `NavSaveSheets` draws the sheets and
+ * toast; `NavUserMenu` (Production) or `NavTabBar` plays the cue (`cue`).
  *
- * Module state, so it outlives page changes; a reload starts over (the tip
- * shows again), which keeps the flow easy to demo.
+ * Module state, so it outlives page changes; a reload starts over (the cue
+ * plays again), which keeps the flow easy to demo.
  */
 
 export type SaveSheet =
@@ -24,38 +26,70 @@ export type SaveSheet =
 /** The open sheet; `null` when it's closed. */
 const sheet = ref<SaveSheet | null>(null)
 
-/** The "Saved" tip pointing at the tab bar's Saved button. */
+/** The article just unsaved, for the removed toast; `null` when it's gone. */
+const removedTitle = ref<string | null>(null)
+
+/** Goes up each time the first-save cue should play; whoever draws it watches. */
+const cue = ref(0)
+
+/** The "Saved" tip, wherever this variant points it. */
 const tipOpen = ref(false)
 
-/** Has the tip (or flash) been shown yet (this page load)? */
-let tipShown = false
+/** Has the cue played yet (this page load)? */
+let cuePlayed = false
 
 export function useSaveFeedback() {
   /** An article was just saved: confirm it. */
   function onSaved(title: string): void {
     tipOpen.value = false
+    removedTitle.value = null
     sheet.value = { mode: 'added', title }
   }
 
   /** The bookmark was pressed on a saved article: offer to unsave it. */
   function onUnsaveRequest(title: string, unsave: () => void): void {
     tipOpen.value = false
+    removedTitle.value = null
     sheet.value = { mode: 'manage', title, unsave }
   }
 
-  /** Close the sheet; returns the one that closed, if any. */
-  function closeSheet(): SaveSheet | null {
+  /**
+   * Close the sheet. With `followUp`, closing the **added** sheet plays the
+   * cue — the first time only.
+   */
+  function closeSheet(followUp: boolean): void {
     const closed = sheet.value
     sheet.value = null
-    return closed
+    if (!followUp || closed?.mode !== 'added' || cuePlayed) return
+    cuePlayed = true
+    cue.value++
   }
 
-  /** May the tip (or flash) show? Only the first time (this page load) — asking uses it up. */
-  function takeFirstTip(): boolean {
-    if (tipShown) return false
-    tipShown = true
-    return true
+  /** Unsave from the manage sheet, close it, and say so. */
+  function unsave(): void {
+    const closing = sheet.value
+    if (closing?.mode !== 'manage') return
+    closing.unsave()
+    closeSheet(false)
+    removedTitle.value = closing.title
   }
 
-  return { sheet, tipOpen, onSaved, onUnsaveRequest, closeSheet, takeFirstTip }
+  /** A new page: nothing carries over. */
+  function reset(): void {
+    closeSheet(false)
+    removedTitle.value = null
+    tipOpen.value = false
+  }
+
+  return {
+    sheet,
+    removedTitle,
+    cue,
+    tipOpen,
+    onSaved,
+    onUnsaveRequest,
+    closeSheet,
+    unsave,
+    reset,
+  }
 }

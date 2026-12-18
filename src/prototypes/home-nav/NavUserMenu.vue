@@ -4,10 +4,13 @@
  * every variant), then its pages. Only the name and Saved pages go anywhere;
  * the other rows are inert. "Home in tab bar" drops Saved pages, which the tab
  * bar already offers. Ported from `home-renovation`'s `MinervaUserMenu`.
+ *
+ * In Production, after the first save (`./useSaveFeedback`), the "Saved" tip
+ * points here, at the menu that holds Saved pages — as in production.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { CdxButton, CdxIcon, CdxMenu } from '@wikimedia/codex'
+import { CdxButton, CdxIcon, CdxMenu, CdxPopover } from '@wikimedia/codex'
 import type { MenuItemData, MenuItemValue } from '@wikimedia/codex'
 import {
   cdxIconBookmarkList,
@@ -28,6 +31,7 @@ import {
   hasTabBar,
   useNavVariant,
 } from './navVariants'
+import { useSaveFeedback } from './useSaveFeedback'
 
 const router = useRouter()
 
@@ -81,7 +85,33 @@ watch(open, (isOpen) => {
   else document.removeEventListener('pointerdown', onDocumentPointerDown)
 })
 
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPointerDown))
+/* ── Production: the first-save "Saved" tip, once the sheet has slid away ── */
+
+const { cue, tipOpen } = useSaveFeedback()
+
+/** The sheet's slide out (`--transition-duration-medium`), and a little to settle. */
+const SHEET_OUT_MS = 300
+let tipTimer = 0
+
+watch(cue, () => {
+  if (variant.value !== 'production') return
+  window.clearTimeout(tipTimer)
+  tipTimer = window.setTimeout(() => {
+    open.value = false
+    tipOpen.value = true
+  }, SHEET_OUT_MS)
+})
+
+/** Shown here only in Production; the tab bar variants point theirs at Saved. */
+const tipHere = computed({
+  get: () => variant.value === 'production' && tipOpen.value,
+  set: (isOpen) => (tipOpen.value = isOpen),
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onDocumentPointerDown)
+  window.clearTimeout(tipTimer)
+})
 </script>
 
 <template>
@@ -109,6 +139,19 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
       role="menu"
       aria-label="User menu"
     />
+    <!-- Look shared with the tab bar's tip (`.nav-saved-tip`, in `NavSaveSheets`). -->
+    <CdxPopover
+      v-model:open="tipHere"
+      class="nav-saved-tip"
+      :anchor="trigger"
+      placement="bottom-end"
+      title="Saved"
+      :primary-action="{ label: 'OK', actionType: 'progressive' }"
+      stacked-actions
+      @primary="tipHere = false"
+    >
+      Access all your saved pages from this menu.
+    </CdxPopover>
   </span>
 </template>
 
