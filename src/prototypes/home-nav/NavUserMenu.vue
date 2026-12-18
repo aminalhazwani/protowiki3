@@ -25,6 +25,7 @@ import {
   HOME_NAV_HOME_PATH,
   HOME_NAV_SAVED_PATH,
   HOME_NAV_USERNAME,
+  hasTabBar,
   useNavVariant,
 } from './navVariants'
 
@@ -49,7 +50,7 @@ const ALL_ITEMS: MenuItemData[] = [
 
 /* With the tab bar, Saved is one of its tabs, so the menu leaves it out. */
 const menuItems = computed(() =>
-  variant.value === 'tab-bar' ? ALL_ITEMS.filter((item) => item.value !== 'saved') : ALL_ITEMS,
+  hasTabBar(variant.value) ? ALL_ITEMS.filter((item) => item.value !== 'saved') : ALL_ITEMS,
 )
 
 // A pick closes the menu (Codex); clear it so no row keeps the selected treatment.

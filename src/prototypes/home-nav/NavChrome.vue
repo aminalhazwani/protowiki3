@@ -4,6 +4,8 @@
  *
  * 1. **Production** — ☰ · wordmark · search, notifications, user menu.
  * 2. **Tab bar** — search moves to a bottom tab bar (Home · Saved · Search).
+ *    **Tab bar 2** is the same, but a save flashes the Saved tab's icon
+ *    instead of showing the "Saved" tip.
  * 3. **Home in menu** — Home heads the ☰ drawer.
  * 4. **Home in header** — a Home button before search in the bar.
  *
@@ -28,6 +30,7 @@ import NavUserMenu from './NavUserMenu.vue'
 import {
   HOME_NAV_HOME_PATH,
   HOME_NAV_PATH,
+  hasTabBar,
   isHomeNavHref,
   keepNavParam,
   useNavVariant,
@@ -69,12 +72,12 @@ provideChromeSearchHandlers({
 const saveFeedback = useSaveFeedback()
 provide(ARTICLE_SAVE_HANDLERS, {
   onSaved: (title) => {
-    if (variant.value !== 'tab-bar') return false
+    if (!hasTabBar(variant.value)) return false
     saveFeedback.onSaved(title)
     return true
   },
   onUnsaveRequest: (title, unsave) => {
-    if (variant.value !== 'tab-bar') return false
+    if (!hasTabBar(variant.value)) return false
     saveFeedback.onUnsaveRequest(title, unsave)
     return true
   },
@@ -96,6 +99,7 @@ const USER_MENU: HeaderItem = { type: 'component', component: markRaw(NavUserMen
 const right = computed((): HeaderItem[] => {
   switch (variant.value) {
     case 'tab-bar':
+    case 'tab-bar-2':
       return [NOTIFICATIONS, USER_MENU]
     case 'header':
       return [HOME, SEARCH, NOTIFICATIONS, USER_MENU]
@@ -146,7 +150,7 @@ function onClick(event: MouseEvent): void {
       <!-- PROTOWIKI+ (home-nav) ChromeWrapper has no slot after its footer, so the footer is rebuilt here. -->
       <template #footer>
         <ChromeFooter :last-edited-notice="props.lastEditedNotice" :username="displayName" />
-        <NavTabBar v-if="variant === 'tab-bar'" />
+        <NavTabBar v-if="hasTabBar(variant)" />
       </template>
     </ChromeWrapper>
   </div>

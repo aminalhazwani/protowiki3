@@ -18,6 +18,8 @@ export const HOME_NAV_USERNAME = 'Newcomer123'
 export const NAV_VARIANTS = [
   { id: 'production', label: 'Production' },
   { id: 'tab-bar', label: 'Home in tab bar' },
+  // As "Home in tab bar", but after a save the Saved tab's icon flashes instead of the "Saved" tip.
+  { id: 'tab-bar-2', label: 'Home in tab bar 2' },
   { id: 'menu', label: 'Home in menu' },
   { id: 'header', label: 'Home in header' },
 ] as const
@@ -25,6 +27,11 @@ export const NAV_VARIANTS = [
 export type NavVariant = (typeof NAV_VARIANTS)[number]['id']
 
 const DEFAULT_VARIANT: NavVariant = 'production'
+
+/** Variants with the bottom tab bar (Home · Saved · Search). */
+export function hasTabBar(variant: NavVariant): boolean {
+  return variant === 'tab-bar' || variant === 'tab-bar-2'
+}
 
 export function isNavVariant(value: unknown): value is NavVariant {
   return NAV_VARIANTS.some((variant) => variant.id === value)

@@ -17,7 +17,8 @@
  *
  * Saving an article echoes production (`./useSaveFeedback`): a bottom sheet
  * confirms it, with the bar out of the way; closing the sheet brings the bar
- * back and, the first time, a "Saved" tip points at its Saved button.
+ * back and, the first time, a "Saved" tip points at its Saved button. In
+ * "Home in tab bar 2" the Saved icon flashes filled instead, also the first time.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -36,7 +37,7 @@ import { useConfig } from '@/composables/useConfig'
 
 import fullHouseSvg from './assets/full-house.svg'
 import savedPagesOutlineSvg from './assets/saved-pages-outline.svg'
-import { HOME_NAV_HOME_PATH, HOME_NAV_SAVED_PATH } from './navVariants'
+import { HOME_NAV_HOME_PATH, HOME_NAV_SAVED_PATH, useNavVariant } from './navVariants'
 import { useHideOnScroll } from './useHideOnScroll'
 import { useSaveFeedback } from './useSaveFeedback'
 
@@ -70,20 +71,22 @@ const TABS: TabItem[] = [
 const route = useRoute()
 const router = useRouter()
 const { lang } = useConfig()
+const { variant } = useNavVariant()
 
 const searchOpen = ref(false)
 
 const hidden = useHideOnScroll(ref(true))
 
-/* ── The article bookmark: production's sheets (saved / Unsave), then the "Saved" tip ── */
+/* ── The article bookmark: production's sheets (saved / Unsave), then the "Saved" tip or flash ── */
 
-const { sheet, tipOpen, closeSheet } = useSaveFeedback()
+const { sheet, tipOpen, closeSheet, takeFirstTip } = useSaveFeedback()
 
 /** The bar's slide (`--transition-duration-medium`), and a little to settle. */
 const SLIDE_MS = 300
-let tipTimer = 0
+/** The tip or flash, waiting for the bar to slide in. */
+let followUpTimer = 0
 
-/** The sheet, as a `v-model:open` for Codex's Popover; closing it may lead to the tip. */
+/** The sheet, as a `v-model:open` for Codex's Popover; closing it may lead to the tip or flash. */
 const sheetOpen = computed({
   get: () => sheet.value !== null,
   set: (open) => {
@@ -114,26 +117,97 @@ function onRemovedToastGone(): void {
   removedTitle.value = null
 }
 
-// Saving again (or anything else in a sheet) replaces the toast.
+// Saving again (or anything else in a sheet) replaces the toast and any flash.
 watch(sheetOpen, (open) => {
-  if (open) removedTitle.value = null
+  if (!open) return
+  removedTitle.value = null
+  stopFlash()
 })
 
-function onSheetClosed(showTip: boolean): void {
-  const tip = closeSheet(showTip)
+/**
+ * The sheet closed. With `followUp`, after the first save, once the bar has
+ * slid in: the "Saved" tip, placed against where the bar rests — or, in
+ * "Home in tab bar 2", the flash, so the slide and the flash play one after
+ * the other.
+ */
+function onSheetClosed(followUp: boolean): void {
+  const closed = closeSheet()
   // The bar comes back — even if the reader had scrolled it away before saving.
   hidden.value = false
-  window.clearTimeout(tipTimer)
-  // Opened once the bar has slid in, so the tip is placed against where it rests.
-  if (tip) tipTimer = window.setTimeout(() => (tipOpen.value = true), SLIDE_MS)
+  window.clearTimeout(followUpTimer)
+  if (!followUp || closed?.mode !== 'added' || !takeFirstTip()) return
+  followUpTimer = window.setTimeout(
+    variant.value === 'tab-bar-2' ? flashSaved : () => (tipOpen.value = true),
+    SLIDE_MS,
+  )
 }
 
-// While the tip points at Saved, or the toast floats above it, scrolling doesn't take the bar away.
+/*
+ * "Home in tab bar 2": one slow flash to show where saves go — first save
+ * only, as it stands in for the "Saved" tip. Once the
+ * bar has slid back in, Saved fades to filled, holds it a second, then slowly
+ * fades back to the outline. Opacity only (a crossfade between the
+ * outline and the filled icon stacked on it, which share their silhouette), so
+ * it stays on the compositor and needs no reduced-motion variant: nothing
+ * moves. Web Animations, so a new save or a page change can cancel it.
+ */
+/** Outline to filled (`ease`, a colour-like change). */
+const FLASH_IN_MS = 200
+/** Held filled. */
+const FLASH_HOLD_MS = 1000
+/** The slow fade back to the outline. */
+const FLASH_OUT_MS = 500
+const FLASH_MS = FLASH_IN_MS + FLASH_HOLD_MS + FLASH_OUT_MS
+/** Filled icon's opacity at each offset; the outline does the opposite. */
+const FLASH_FRAMES: [offset: number, filled: number][] = [
+  [0, 0],
+  [FLASH_IN_MS / FLASH_MS, 1],
+  [(FLASH_IN_MS + FLASH_HOLD_MS) / FLASH_MS, 1],
+  [1, 0],
+]
+
+const flashing = ref(false)
+let flashAnimations: Animation[] = []
+
+function stopFlash(): void {
+  for (const animation of flashAnimations) animation.cancel()
+  flashAnimations = []
+  flashing.value = false
+}
+
+function flashSaved(): void {
+  stopFlash()
+  const button = savedButton.value?.$el as HTMLElement | undefined
+  const filled = button?.querySelector<HTMLElement>('.nav-tab-bar__flash-filled')
+  const outline = button?.querySelector<HTMLElement>('.nav-tab-bar__flash-outline')
+  // No filled layer while Saved is the current page: it's filled already.
+  if (!filled || !outline) return
+  const frames = (layer: 'filled' | 'outline'): Keyframe[] =>
+    FLASH_FRAMES.map(([offset, opacity]) => ({
+      offset,
+      opacity: layer === 'filled' ? opacity : 1 - opacity,
+      easing: 'ease',
+    }))
+  flashing.value = true
+  hidden.value = false
+  flashAnimations = [
+    filled.animate(frames('filled'), FLASH_MS),
+    outline.animate(frames('outline'), FLASH_MS),
+  ]
+  flashAnimations[0].finished.then(
+    () => (flashing.value = false),
+    () => {}, // cancelled: `stopFlash` already reset it
+  )
+}
+
+// While the tip points at Saved, the icon flashes, or the toast floats above the bar, scrolling doesn't take the bar away.
 watch(hidden, (isHidden) => {
-  if (isHidden && (tipOpen.value || removedTitle.value !== null)) hidden.value = false
+  if (isHidden && (tipOpen.value || flashing.value || removedTitle.value !== null)) {
+    hidden.value = false
+  }
 })
 
-/** The tab bar's Saved button: what the tip points at. */
+/** The tab bar's Saved button: what the tip points at, and what flashes. */
 const savedButton = ref<ComponentPublicInstance | null>(null)
 
 function setTabRef(item: TabItem, el: unknown): void {
@@ -147,8 +221,9 @@ watch(
     hidden.value = false
     if (sheetOpen.value) onSheetClosed(false)
     removedTitle.value = null
-    window.clearTimeout(tipTimer)
+    window.clearTimeout(followUpTimer)
     tipOpen.value = false
+    stopFlash()
   },
 )
 
@@ -200,7 +275,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', scheduleMeasure)
   window.removeEventListener('resize', scheduleMeasure)
   if (frame) cancelAnimationFrame(frame)
-  window.clearTimeout(tipTimer)
+  window.clearTimeout(followUpTimer)
+  stopFlash()
 })
 
 /** Tabs that are pages, and where they lead. */
@@ -257,22 +333,31 @@ function onClick(item: TabItem): void {
         :aria-current="isSelected(item) ? 'page' : undefined"
         @click="onClick(item)"
       >
-        <span
-          v-if="isCustomIcon(iconFor(item))"
-          class="nav-tab-bar__icon nav-tab-bar__custom-icon"
-          aria-hidden="true"
-        >
+        <!-- Saved: the filled icon stacks on the outline, for the "tab bar 2" flash. -->
+        <span class="nav-tab-bar__icon-stack">
           <span
-            class="nav-tab-bar__custom-icon-shape"
-            :class="{ 'nav-tab-bar__custom-icon-shape--flip': (iconFor(item) as CustomIcon).flip }"
-            :style="{
-              width: `${(iconFor(item) as CustomIcon).width}px`,
-              height: `${(iconFor(item) as CustomIcon).height}px`,
-              '--nav-tab-bar-icon': `url(${JSON.stringify((iconFor(item) as CustomIcon).src)})`,
-            }"
+            v-if="isCustomIcon(iconFor(item))"
+            class="nav-tab-bar__icon nav-tab-bar__custom-icon"
+            :class="{ 'nav-tab-bar__flash-outline': item.id === 'saved' }"
+            aria-hidden="true"
+          >
+            <span
+              class="nav-tab-bar__custom-icon-shape"
+              :class="{ 'nav-tab-bar__custom-icon-shape--flip': (iconFor(item) as CustomIcon).flip }"
+              :style="{
+                width: `${(iconFor(item) as CustomIcon).width}px`,
+                height: `${(iconFor(item) as CustomIcon).height}px`,
+                '--nav-tab-bar-icon': `url(${JSON.stringify((iconFor(item) as CustomIcon).src)})`,
+              }"
+            />
+          </span>
+          <CdxIcon v-else class="nav-tab-bar__icon" :icon="iconFor(item) as Icon" />
+          <CdxIcon
+            v-if="item.id === 'saved' && variant === 'tab-bar-2' && !isSelected(item)"
+            class="nav-tab-bar__icon nav-tab-bar__flash-filled"
+            :icon="item.selectedIcon as Icon"
           />
         </span>
-        <CdxIcon v-else class="nav-tab-bar__icon" :icon="iconFor(item) as Icon" />
       </CdxButton>
       <!--
         First save only: where Saved lives now. Rendered in place, inside the
@@ -453,6 +538,21 @@ function onClick(item: TabItem): void {
   .nav-tab-bar__item.cdx-button:enabled:hover .nav-tab-bar__icon {
     color: var(--color-base, #202122);
   }
+}
+
+/* Each tab's icon, with Saved's filled icon stacked on it for the "tab bar 2" flash. */
+.nav-tab-bar__icon-stack {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Hidden until it flashes; in the selected colour, so it reads as "Saved, filled in". */
+.nav-tab-bar__icon.nav-tab-bar__flash-filled {
+  position: absolute;
+  inset: 0;
+  color: var(--color-base, #202122);
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* The 20px icon box; the Figma shape sits centred in it, overhang and all. */

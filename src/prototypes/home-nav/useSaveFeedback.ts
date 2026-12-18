@@ -1,12 +1,13 @@
 import { ref } from 'vue'
 
 /**
- * The bookmark's bottom sheets in the "Home in tab bar" variant, echoing
- * production Minerva:
+ * The bookmark's bottom sheets in the tab bar variants, echoing production
+ * Minerva:
  *
  * - **added** — saving an article confirms it; after the reader closes the
  *   sheet, the first time only, a "Saved" tip points at the tab bar's Saved
- *   button.
+ *   button ("Home in tab bar 2" flashes that button's icon instead, also the
+ *   first time only).
  * - **manage** — pressing the bookmark on a saved article doesn't unsave it
  *   at once: the sheet offers Unsave (and Create collection).
  *
@@ -26,7 +27,7 @@ const sheet = ref<SaveSheet | null>(null)
 /** The "Saved" tip pointing at the tab bar's Saved button. */
 const tipOpen = ref(false)
 
-/** Has the tip been shown yet (this page load)? */
+/** Has the tip (or flash) been shown yet (this page load)? */
 let tipShown = false
 
 export function useSaveFeedback() {
@@ -42,19 +43,19 @@ export function useSaveFeedback() {
     sheet.value = { mode: 'manage', title, unsave }
   }
 
-  /**
-   * The sheet closed. Returns whether to show the tip next: only after an
-   * **added** sheet, with `showTip`, the first time — once the tab bar is back
-   * in view (the caller waits for it).
-   */
-  function closeSheet(showTip: boolean): boolean {
+  /** Close the sheet; returns the one that closed, if any. */
+  function closeSheet(): SaveSheet | null {
     const closed = sheet.value
-    if (closed === null) return false
     sheet.value = null
-    if (closed.mode !== 'added' || !showTip || tipShown) return false
+    return closed
+  }
+
+  /** May the tip (or flash) show? Only the first time (this page load) — asking uses it up. */
+  function takeFirstTip(): boolean {
+    if (tipShown) return false
     tipShown = true
     return true
   }
 
-  return { sheet, tipOpen, onSaved, onUnsaveRequest, closeSheet }
+  return { sheet, tipOpen, onSaved, onUnsaveRequest, closeSheet, takeFirstTip }
 }
