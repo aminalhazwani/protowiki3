@@ -16,11 +16,11 @@ import {
   cdxIconDownload,
   cdxIconEdit,
   cdxIconEllipsis,
-  cdxIconShare,
   cdxIconHistory,
   cdxIconLanguage,
   cdxIconSearch,
   cdxIconSettings,
+  cdxIconShare,
   cdxIconStar,
   cdxIconUnStar,
 } from '@wikimedia/codex-icons'
@@ -115,8 +115,8 @@ const emit = defineEmits<{
   watchClick: []
   bookmarkClick: []
   downloadClick: []
-  moreClick: []
   shareClick: []
+  moreClick: []
   languageSelect: [link: ArticleLanguageLink]
   languageSettingsClick: []
 }>()
@@ -308,6 +308,7 @@ function onLanguagePick(row: ArticleLanguageLink) {
         v-if="isLoggedOut"
         class="article-header__icon-toolbar-group article-header__icon-toolbar-group--end"
       >
+        <!-- Minerva (logged out): download, save, edit, share, as in production. -->
         <button
           type="button"
           class="article-header__icon-tool"
@@ -319,10 +320,27 @@ function onLanguagePick(row: ArticleLanguageLink) {
         <button
           type="button"
           class="article-header__icon-tool"
+          :aria-pressed="isBookmarked"
+          :aria-label="isBookmarked ? 'Remove from saved items' : 'Save page'"
+          @click="onBookmarkClick"
+        >
+          <CdxIcon :icon="isBookmarked ? cdxIconBookmark : cdxIconBookmarkOutline" />
+        </button>
+        <button
+          type="button"
+          class="article-header__icon-tool"
           aria-label="Edit"
           @click="$emit('editClick')"
         >
           <CdxIcon :icon="cdxIconEdit" />
+        </button>
+        <button
+          type="button"
+          class="article-header__icon-tool"
+          aria-label="Share"
+          @click="$emit('shareClick')"
+        >
+          <CdxIcon :icon="cdxIconShare" />
         </button>
       </div>
       <template v-else>
@@ -753,8 +771,8 @@ function onLanguagePick(row: ArticleLanguageLink) {
   border-top: none;
   border-bottom: none;
   padding-top: var(--spacing-35, 6px);
-  /* Minerva's page tabs use the system font, like the title above — not
-     `--font-family-base`, which is Vector's plain `sans-serif`. */
+  /* Minerva's tabs use the system font, not `--font-family-base` (Vector's
+     plain `sans-serif`). */
   font-family:
     var(--font-family-system-sans, system-ui, sans-serif), var(--font-family-base, sans-serif);
 }
@@ -767,10 +785,11 @@ function onLanguagePick(row: ArticleLanguageLink) {
   border-bottom: 1px solid var(--border-color-subtle);
 }
 
-/* Minerva sets every page tab bold (Article and Talk alike); the underline marks the active one. */
 .article-header[data-skin='mobile'] .article-header__tab {
   margin-bottom: -1px;
   color: var(--color-subtle);
+  /* Minerva sets every page tab bold (Article and Talk alike); the underline
+     marks the active one. */
   font-weight: var(--font-weight-bold);
 }
 
