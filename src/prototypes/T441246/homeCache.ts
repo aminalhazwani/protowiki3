@@ -6,7 +6,7 @@
  */
 
 /* Its own prefix, so this template's state doesn't leak into other prototypes'. */
-const CACHE_PREFIX = 'protowiki-build-your-home-cache-v1:'
+const CACHE_PREFIX = 'protowiki-home-t441246-cache-v1:'
 
 /** `YYYY-MM-DD` in UTC, so a module's cards stay put for the day. */
 export function utcDayKey(date = new Date()): string {

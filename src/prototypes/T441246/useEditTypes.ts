@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 
 /* Its own key, so this prototype's settings don't leak into other prototypes'. */
-const STORAGE_KEY = 'protowiki-home-personalization-edit-types-v1'
+const STORAGE_KEY = 'protowiki-home-t441246-edit-types-v1'
 
 export interface EditTypeOption {
   id: string

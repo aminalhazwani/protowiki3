@@ -16,7 +16,7 @@ import { useSkin } from '@/composables/useSkin'
 import { HOME_PATH } from './homeRoutes'
 
 const props = defineProps<{
-  /** The module's id — its page is `/T444007/<id>`. */
+  /** The module's id — its page is `/T441246/<id>`. */
   module: string
   hasMore: boolean
   expanded: boolean

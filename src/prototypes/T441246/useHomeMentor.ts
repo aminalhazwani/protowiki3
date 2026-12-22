@@ -4,7 +4,7 @@ import { useConfig } from '@/composables/useConfig'
 import type { ConfigUser } from '@/config'
 
 /* Its own key, so this template's state doesn't leak into other prototypes'. */
-const STORAGE_KEY = 'protowiki-build-your-home-mentor-v1'
+const STORAGE_KEY = 'protowiki-home-t441246-mentor-v1'
 
 interface MentorState {
   /** Whether the reader has a mentor; `null` follows the Mock user's default. */

@@ -1,25 +1,33 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import ChromeWrapper from '@/components/chrome/ChromeWrapper.vue'
 import SpecialPageWrapper from '@/components/SpecialPageWrapper.vue'
 import { useConfig } from '@/composables/useConfig'
 import { globalSkin } from '@/theme'
-import HomeActiveDiscussions from '../HomeActiveDiscussions.vue'
-import HomeDailyReads from '../HomeDailyReads.vue'
-import HomeImpact from '../HomeImpact.vue'
-import HomeMentor from '../HomeMentor.vue'
-import HomeModuleMenu from '../HomeModuleMenu.vue'
-import HomePageHeader from '../HomePageHeader.vue'
-import HomeReviewChanges from '../HomeReviewChanges.vue'
-import HomeSectionFrame from '../HomeSectionFrame.vue'
-import HomeSuggestedEdits from '../HomeSuggestedEdits.vue'
-import EditTypesDialog from '../EditTypesDialog.vue'
-import HomeChrome from '../HomeChrome.vue'
-import PersonalizationDialog from '../PersonalizationDialog.vue'
-import { useDemoEditedPages } from '../useDemoEditedPages'
-import { DAILY_READS_MENU, REVIEW_CHANGES_MENU, SUGGESTED_EDITS_MENU } from '../homeModuleMenus'
-import { MENTOR_CONTENT } from '../mentorContent'
-import { useHomeMentor } from '../useHomeMentor'
+import HomeActiveDiscussions from './HomeActiveDiscussions.vue'
+import HomeDailyReads from './HomeDailyReads.vue'
+import HomeImpact from './HomeImpact.vue'
+import HomeMentor from './HomeMentor.vue'
+import HomeModuleMenu from './HomeModuleMenu.vue'
+import HomePageHeader from './HomePageHeader.vue'
+import HomeReviewChanges from './HomeReviewChanges.vue'
+import HomeSectionFrame from './HomeSectionFrame.vue'
+import HomeSuggestedEdits from './HomeSuggestedEdits.vue'
+import EditTypesDialog from './EditTypesDialog.vue'
+import PersonalizationDialog from './PersonalizationDialog.vue'
+import { useDemoEditedPages } from './useDemoEditedPages'
+import { DAILY_READS_MENU, REVIEW_CHANGES_MENU, SUGGESTED_EDITS_MENU } from './homeModuleMenus'
+import { MENTOR_CONTENT } from './mentorContent'
+import { useHomeMentor } from './useHomeMentor'
+
+definePage({
+  meta: {
+    title: 'T441246',
+    description: 'Define one consistent pattern for introducing newly unlocked or newly launched modules on Home',
+    platform: 'web',
+  },
+})
 
 const { pageTitle, user } = useConfig()
 useDemoEditedPages()
@@ -59,7 +67,7 @@ function onMentorMenuSelect(value: string | number): void {
 </script>
 
 <template>
-  <HomeChrome>
+  <ChromeWrapper :last-edited-notice="false">
     <!-- The Home draws its own header: the greeting over production's page tabs. -->
     <SpecialPageWrapper :title="null" class="home-page">
       <HomePageHeader :title="pageTitle" />
@@ -113,7 +121,7 @@ function onMentorMenuSelect(value: string | number): void {
 
     <PersonalizationDialog v-model:open="isPersonalizationOpen" />
     <EditTypesDialog v-model:open="isEditTypesOpen" />
-  </HomeChrome>
+  </ChromeWrapper>
 </template>
 
 <style scoped>
