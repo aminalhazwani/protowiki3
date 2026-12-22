@@ -9,9 +9,24 @@ import {
   VISUAL_EDITOR_TEMPLATE_PATH,
 } from '@/composables/webTemplatePaths'
 
+/**
+ * A small button inside the search field, at its end, shown once there's a
+ * query: on Vector it takes the Search button's place, on Minerva the clear
+ * button's.
+ */
+export interface ChromeSearchAction {
+  key: string
+  /** The button's text, e.g. "Explore". */
+  label: string
+  /** `topTitle`: the first suggestion, when the results are for this query. */
+  onSelect: (query: string, topTitle?: string) => void
+}
+
 export interface ChromeSearchHandlers {
   onSelect?: (title: string) => void
   onSubmit?: (payload: SearchSubmitPayload) => void
+  /** Buttons a prototype adds inside the search field (Vector and Minerva). */
+  actions?: ChromeSearchAction[]
 }
 
 const CHROME_SEARCH_HANDLERS: InjectionKey<ChromeSearchHandlers> = Symbol('protowiki-chrome-search')

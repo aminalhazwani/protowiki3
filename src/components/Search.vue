@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
+  CdxButton,
   CdxTypeaheadSearch,
   type SearchResult,
   type SearchResultClickEvent,
 } from '@wikimedia/codex'
 
+import type { ChromeSearchAction } from '@/composables/useChromeSearch'
 import { wikimediaApiFetchHeaders, wikiHostFromLang } from '@/config'
 import type { Skin, Theme } from '@/theme'
 
@@ -34,6 +36,23 @@ interface Props {
    * Only applies when thumbnails are shown (`show-thumbnail`).
    */
   autoExpandWidth?: boolean
+  /**
+   * Root id for Codex (it derives the suggestion menu's ids from it). Give each
+   * search on a page its own: the chrome's uses the default.
+   */
+  id?: string
+  /**
+   * Production's last row, "Search for pages containing <query>" (Codex's own
+   * search footer). It opens the wiki's Special:Search in a new tab: ProtoWiki
+   * has no full-text results page. On in the Vector chrome.
+   */
+  fulltextFooter?: boolean
+  /**
+   * Small buttons inside the field, at its end, once there's a query
+   * (`ChromeSearchAction`, from the chrome search handlers). Pair with
+   * `useButton: false`: they stand where the Search button would.
+   */
+  actions?: ChromeSearchAction[]
 }
 
 interface Emits {
@@ -54,6 +73,9 @@ const props = withDefaults(defineProps<Props>(), {
   theme: undefined,
   useButton: false,
   autoExpandWidth: false,
+  id: 'protowiki-search',
+  fulltextFooter: false,
+  actions: () => [],
 })
 
 const emit = defineEmits<Emits>()
@@ -105,6 +127,60 @@ class OpenSearchFetchError extends Error {
     super(message)
     this.name = 'OpenSearchFetchError'
   }
+}
+
+/* ── Footer row and field actions ─────────────────────────────────────────── */
+
+/** Codex's value for its search footer row (`MenuFooterValue`, not exported). */
+const MenuFooterValue = 'cdx-menu-footer-item'
+
+/** The query the current suggestions are for (what the rows below name). */
+const rowsQuery = computed(() => suggestionsQuery.value || lastQuery.value)
+
+/** Codex's search footer link: the wiki's full-text search for the query. */
+const searchFooterUrl = computed(() => {
+  if (!props.fulltextFooter || !rowsQuery.value) return undefined
+  const params = new URLSearchParams({
+    search: rowsQuery.value,
+    title: 'Special:Search',
+    profile: 'default',
+    fulltext: '1',
+  })
+  return `https://${wikiHostFromLang(lang.value)}/w/index.php?${params.toString()}`
+})
+
+const menuItems = computed(() => suggestions.value)
+
+/** What's in the field now (Codex's live value, ahead of the debounced `@input`). */
+const fieldQuery = computed(() => (typeaheadRef.value?.inputValue ?? '').trim())
+
+const showActions = computed(() => props.actions.length > 0 && fieldQuery.value.length > 0)
+
+/** Runs a field action: the query in the field, and the first suggestion when it's for that query. */
+function runAction(action: ChromeSearchAction): void {
+  const query = fieldQuery.value
+  if (!query) return
+  const topTitle = suggestionsQuery.value === query ? firstSuggestionTitle() : undefined
+  pendingSubmitQuery = null
+  clearSearchInput()
+  action.onSelect(query, topTitle)
+}
+
+function openFulltextSearch(): void {
+  const url = searchFooterUrl.value
+  if (!url) return
+  window.open(url, '_blank', 'noopener')
+  clearSearchInput()
+}
+
+/**
+ * The footer row picked from the keyboard (Codex puts its value in
+ * `selection`), rather than an article. True when it was handled.
+ */
+function handleSpecialSelection(): boolean {
+  if (typeaheadRef.value?.selection !== MenuFooterValue) return false
+  openFulltextSearch()
+  return true
 }
 
 /** Codex figures render at 40px; fetch larger for sharp downscaling on retina. */
@@ -373,9 +449,33 @@ async function onInput(value: string) {
   }
 }
 
+/**
+ * Each suggestion is a link to the inert `#` (see `url: '#'` above). Following it
+ * changes the URL's hash, which the router reads as a navigation back to the
+ * current page: while the picked article's route is still loading (its first
+ * visit), that cancels the navigation `select` started. Keep the click, drop
+ * the link-follow.
+ *
+ * The search footer is a real link to the wiki: it opens in a new tab, so the
+ * prototype stays. Listened for while capturing: Codex stops the footer's
+ * click from bubbling.
+ */
+function onRootClick(event: MouseEvent) {
+  const target = event.target as Element | null
+  if (target?.closest?.('a.cdx-typeahead-search__search-footer')) {
+    event.preventDefault()
+    openFulltextSearch()
+    return
+  }
+  const link = target?.closest?.('a[href^="#"]')
+  if (link) event.preventDefault()
+}
+
 function onSearchResultClick(payload: SearchResultClickEvent) {
   const result = payload.searchResult
   if (!result) return
+  // The footer is handled where its click lands (`onRootClick`).
+  if (result.value === MenuFooterValue) return
   const title = resultTitle(result)
   if (!title) return
 
@@ -385,6 +485,7 @@ function onSearchResultClick(payload: SearchResultClickEvent) {
 }
 
 function handleTypeaheadSubmit(payload: SearchResultClickEvent) {
+  if (handleSpecialSelection()) return
   const fromPayload = payload.searchResult ? resultTitle(payload.searchResult) : undefined
   if (fromPayload) {
     pendingSubmitQuery = null
@@ -415,25 +516,68 @@ function handleTypeaheadSubmit(payload: SearchResultClickEvent) {
 </script>
 
 <template>
-  <div class="search-bar" :data-skin="props.skin" :data-theme="props.theme">
+  <div
+    class="search-bar"
+    :class="{ 'search-bar--has-actions': showActions }"
+    :data-skin="props.skin"
+    :data-theme="props.theme"
+    @click.capture="onRootClick"
+  >
     <CdxTypeaheadSearch
       ref="typeaheadRef"
-      id="protowiki-search"
+      :id="props.id"
       :placeholder="props.placeholder"
       form-action="#"
-      :search-results="suggestions"
+      :search-results="menuItems"
+      :search-footer-url="searchFooterUrl"
       :use-button="props.useButton"
       :auto-expand-width="props.autoExpandWidth"
       show-thumbnail
       @input="onInput"
       @search-result-click="onSearchResultClick"
-    />
+    >
+      <template #search-footer-text="{ searchQuery }">
+        Search for pages containing <strong>{{ searchQuery }}</strong>
+      </template>
+    </CdxTypeaheadSearch>
+
+    <!-- mousedown.prevent: the field keeps focus, so its menu doesn't close under the click. -->
+    <span v-if="showActions" class="search-bar__actions">
+      <CdxButton
+        v-for="action in props.actions"
+        :key="action.key"
+        size="small"
+        @mousedown.prevent
+        @click="runAction(action)"
+      >
+        {{ action.label }}
+      </CdxButton>
+    </span>
   </div>
 </template>
 
 <style scoped>
 .search-bar {
+  position: relative;
   display: block;
   width: 100%;
+}
+
+/*
+ * Field actions sit inside the input, at its end, centred on its 32px; the
+ * input's text stops short of them.
+ */
+.search-bar__actions {
+  position: absolute;
+  top: 0;
+  inset-inline-end: var(--spacing-25);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-25);
+  height: var(--size-200);
+}
+
+.search-bar--has-actions :deep(.cdx-search-input .cdx-text-input__input) {
+  padding-inline-end: var(--size-500);
 }
 </style>

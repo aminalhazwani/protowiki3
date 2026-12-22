@@ -63,6 +63,9 @@ The same handlers drive search at every breakpoint — the Vector inline box
 | `limit`           | `number`                | `10`                 | Max suggestions returned                                |
 | `useButton`       | `boolean`               | `false`              | Integrated submit button (Vector inline search)         |
 | `autoExpandWidth` | `boolean`               | `false`              | Widen input on focus when thumbnails are shown          |
+| `id`              | `string`                | `'protowiki-search'` | Codex root id; give a second search on the page its own |
+| `fulltextFooter`  | `boolean`               | `false`              | Production's "Search for pages containing …" row (opens Special:Search in a new tab); on in `VectorChromeHeader` |
+| `actions`         | `ChromeSearchAction[]`  | `[]`                 | Small buttons inside the field, at its end, once there's a query (`VectorChromeHeader` passes the chrome handlers' `actions`, and drops `useButton` when there are any) |
 | `skin`            | `'desktop' \| 'mobile'` | `undefined`          |                                                         |
 | `theme`           | `'light' \| 'dark'`     | `undefined`          |                                                         |
 
@@ -111,6 +114,23 @@ title suggestions from REST `search/title` (**`titleSearch.ts`**, rows in
 - Enter → `onSubmit({ query, title })` with the first suggestion; closes when
   there was one.
 - Back arrow / Escape closes. The page underneath doesn't scroll while open.
+- Under the results, as production: **Search for pages containing
+  _query_**, which opens the wiki's Special:Search in a new tab (ProtoWiki
+  has no full-text results page).
+- A prototype can add small buttons inside the field, at its end, through
+  the handlers' **`actions`** (`ChromeSearchAction`: `key`, `label`, and
+  `onSelect(query, topTitle)`, where `topTitle` is the first suggestion when
+  the results are for that query). They show once there's a query, in place
+  of the clear button here and of the Search button on Vector. The overlay
+  closes after one runs. Example: `build-your-home/HomeChrome.vue`
+  ("Explore").
+
+```ts
+provideChromeSearchHandlers({
+  ...useChromeSearchHandlers(), // keep the default pick / Enter
+  actions: [{ key: 'explore', label: 'Explore', onSelect }],
+})
+```
 - Rows are real links to the wiki, so a modified click (⌘/Ctrl/middle) opens
   a new tab. A plain click never leaves the prototype.
 
