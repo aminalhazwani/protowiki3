@@ -122,8 +122,7 @@ title suggestions from REST `search/title` (**`titleSearch.ts`**, rows in
   `onSelect(query, topTitle)`, where `topTitle` is the first suggestion when
   the results are for that query). They show once there's a query, in place
   of the clear button here and of the Search button on Vector. The overlay
-  closes after one runs. Example: `build-your-home/HomeChrome.vue`
-  ("Explore").
+  closes after one runs.
 
 ```ts
 provideChromeSearchHandlers({
