@@ -38,6 +38,8 @@ export const TEMPLATE_TASK_TYPES: readonly EditTaskType[] = [
     ],
   },
   { id: 'update', label: 'Update article', templates: ['Update'] },
+  // Not one of Growth's template tasks on enwiki: "Revise tone" is, from the design's types of edits.
+  { id: 'tone', label: 'Revise tone', templates: ['Tone', 'Peacock', 'Advert'] },
 ]
 
 /** Growth's "Add a link" structured task (CirrusSearch `hasrecommendation:link`). */
@@ -46,8 +48,24 @@ export const LINK_RECOMMENDATION_LABEL = 'Add links'
 
 export const ALL_TASK_TEMPLATES = TEMPLATE_TASK_TYPES.flatMap((type) => type.templates)
 
-/** The highest-priority task type among an article's templates (names without `Template:`). */
-export function taskTypeForTemplates(templates: string[]): EditTaskType | undefined {
+/** The templates of some task types (all of them without `ids`). */
+export function templatesFor(ids?: ReadonlySet<string>): string[] {
+  return TEMPLATE_TASK_TYPES.filter((type) => !ids || ids.has(type.id)).flatMap(
+    (type) => type.templates,
+  )
+}
+
+/**
+ * The highest-priority task type among an article's templates (names without
+ * `Template:`), out of `ids` when given — so a page found for one picked type
+ * isn't labelled with another, unpicked one.
+ */
+export function taskTypeForTemplates(
+  templates: string[],
+  ids?: ReadonlySet<string>,
+): EditTaskType | undefined {
   const present = new Set(templates)
-  return TEMPLATE_TASK_TYPES.find((type) => type.templates.some((name) => present.has(name)))
+  return TEMPLATE_TASK_TYPES.find(
+    (type) => (!ids || ids.has(type.id)) && type.templates.some((name) => present.has(name)),
+  )
 }

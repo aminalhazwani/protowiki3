@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * "Select types of edits": which kinds of suggested edits the reader wants,
- * grouped by difficulty. Changes are a draft until Done; Cancel, ✕ and Escape
- * drop them.
+ * grouped by difficulty. Changes are a draft until Done (which also selects
+ * the filters button); Cancel, ✕ and Escape drop them.
  *
  * Figma: T419358 Home, node 2359:69533.
  */
@@ -11,6 +11,7 @@ import { CdxCheckbox, CdxDialog, CdxField } from '@wikimedia/codex'
 
 import { globalSkin } from '@/theme'
 import { EDIT_TYPE_GROUPS, useEditTypes } from './useEditTypes'
+import { suggestedEditsMode } from './useHomeFilters'
 
 import './homeDialogs.css'
 
@@ -32,8 +33,10 @@ watch(
   { immediate: true },
 )
 
+/* Done also shows the picked types, whether the dialog came from the filter row or the "…" menu. */
 function onDone(): void {
   save(draft.value)
+  suggestedEditsMode.value = 'filtered'
   open.value = false
 }
 </script>

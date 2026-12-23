@@ -69,16 +69,17 @@ export function fetchTaskPages(titles: string[], signal?: AbortSignal): Promise<
   return query({ titles: titles.slice(0, MAX_TITLES_PER_QUERY).join('|') }, signal)
 }
 
-/** Articles mentioning `seed` that carry a task template, best match first. */
+/** Articles mentioning `seed` that carry one of `templates`, best match first. */
 export function fetchTemplateTasksAbout(
   seed: string,
+  templates: string[],
   limit: number,
   signal?: AbortSignal,
 ): Promise<TaskPage[]> {
   return query(
     {
       generator: 'search',
-      gsrsearch: `hastemplate:"${ALL_TASK_TEMPLATES.join('|')}" "${seed.replace(/"/g, '')}"`,
+      gsrsearch: `hastemplate:"${templates.join('|')}" "${seed.replace(/"/g, '')}"`,
       gsrnamespace: '0',
       gsrlimit: String(limit),
     },
@@ -103,12 +104,16 @@ export function fetchLinkRecommendations(
   )
 }
 
-/** A random sample of articles carrying any task template (Growth's pool, unpersonalised). */
-export function fetchRandomTaskPages(limit: number, signal?: AbortSignal): Promise<TaskPage[]> {
+/** A random sample of articles carrying one of `templates` (Growth's pool, unpersonalised). */
+export function fetchRandomTaskPages(
+  templates: string[],
+  limit: number,
+  signal?: AbortSignal,
+): Promise<TaskPage[]> {
   return query(
     {
       generator: 'search',
-      gsrsearch: `hastemplate:"${ALL_TASK_TEMPLATES.join('|')}"`,
+      gsrsearch: `hastemplate:"${templates.join('|')}"`,
       gsrnamespace: '0',
       gsrsort: 'random',
       gsrlimit: String(limit),

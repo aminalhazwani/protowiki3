@@ -6,7 +6,7 @@
  * as a feed of divider rows. Any other path, or a module the Mock user doesn't
  * get, goes back to the Home.
  */
-import { computed, ref, watch, type Component } from 'vue'
+import { computed, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { MenuButtonItemData } from '@wikimedia/codex'
 
@@ -20,9 +20,10 @@ import HomeModuleMenu from '../HomeModuleMenu.vue'
 import HomeReviewChanges from '../HomeReviewChanges.vue'
 import HomeSubpageHeader from '../HomeSubpageHeader.vue'
 import HomeSuggestedEdits from '../HomeSuggestedEdits.vue'
-import EditTypesDialog from '../EditTypesDialog.vue'
-import PersonalizationDialog from '../PersonalizationDialog.vue'
+import HomeDialogs from '../HomeDialogs.vue'
+import { showDialog } from '../homeDialogs'
 import { useDemoEditedPages } from '../useDemoEditedPages'
+import { useHomeModuleUrl } from '../useHomeModuleUrl'
 import { REVIEW_CHANGES_MENU, SUGGESTED_EDITS_MENU } from '../homeModuleMenus'
 import { HOME_PATH } from '../homeRoutes'
 
@@ -59,6 +60,7 @@ const route = useRoute()
 const router = useRouter()
 const { user } = useConfig()
 useDemoEditedPages()
+useHomeModuleUrl()
 
 const moduleId = computed(() => {
   const param = (route.params as { module?: string | string[] }).module
@@ -83,12 +85,9 @@ watch(
 )
 
 /* The module's "Personalization" and "Types of edits" items open the same dialogs as on the Home. */
-const isPersonalizationOpen = ref(false)
-const isEditTypesOpen = ref(false)
-
 function onModuleMenuSelect(value: string | number): void {
-  if (value === 'personalization') isPersonalizationOpen.value = true
-  if (value === 'edit-types') isEditTypesOpen.value = true
+  if (value === 'personalization') showDialog('personalization')
+  if (value === 'edit-types') showDialog('edit-types')
 }
 
 // PROTOWIKI+ Router: no `scrollBehavior`, so a new page keeps the old scroll position.
@@ -110,8 +109,7 @@ watch(moduleId, () => window.scrollTo(0, 0), { immediate: true })
       <component :is="page.body" :key="moduleId" feed />
     </SpecialPageWrapper>
 
-    <PersonalizationDialog v-model:open="isPersonalizationOpen" />
-    <EditTypesDialog v-model:open="isEditTypesOpen" />
+    <HomeDialogs />
   </ChromeWrapper>
 </template>
 
@@ -122,6 +120,11 @@ watch(moduleId, () => window.scrollTo(0, 0), { immediate: true })
  */
 .home-module-page[data-skin] {
   padding-top: 0;
+}
+
+/* A module's filter row has no row of its own above it, so it brings the rows' 12px. */
+.home-module-page :deep(.home-filter-row) {
+  margin-top: var(--spacing-75);
 }
 
 .home-module-page[data-skin='mobile'] {

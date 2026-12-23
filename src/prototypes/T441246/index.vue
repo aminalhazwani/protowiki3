@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, watch } from 'vue'
 
 import ChromeWrapper from '@/components/chrome/ChromeWrapper.vue'
 import SpecialPageWrapper from '@/components/SpecialPageWrapper.vue'
@@ -14,9 +14,12 @@ import HomePageHeader from './HomePageHeader.vue'
 import HomeReviewChanges from './HomeReviewChanges.vue'
 import HomeSectionFrame from './HomeSectionFrame.vue'
 import HomeSuggestedEdits from './HomeSuggestedEdits.vue'
-import EditTypesDialog from './EditTypesDialog.vue'
-import PersonalizationDialog from './PersonalizationDialog.vue'
+import HomeDialogs from './HomeDialogs.vue'
+import HomeMainMenu from './HomeMainMenu.vue'
+import { showDialog } from './homeDialogs'
+import { markUnlocked } from './homeModules'
 import { useDemoEditedPages } from './useDemoEditedPages'
+import { useHomeModuleUrl } from './useHomeModuleUrl'
 import { DAILY_READS_MENU, REVIEW_CHANGES_MENU, SUGGESTED_EDITS_MENU } from './homeModuleMenus'
 import { MENTOR_CONTENT } from './mentorContent'
 import { useHomeMentor } from './useHomeMentor'
@@ -31,12 +34,18 @@ definePage({
 
 const { pageTitle, user } = useConfig()
 useDemoEditedPages()
+useHomeModuleUrl()
 
 /* Desktop: 60/40, main column then side column. Mobile: one column. */
 const isSplit = computed(() => globalSkin.value === 'desktop')
 
 /* Review changes and Active discussions are for experienced editors: Experienced editor and Real user. */
 const showEditorModules = computed(() => user.value === 'experienced' || user.value === 'real')
+
+/* The "Module unlocked" message's rule: the modules appear during the visit (the user switched to one who gets them). */
+watch(showEditorModules, (shown, before) => {
+  if (shown && before === false) markUnlocked(['review-changes', 'active-discussions'])
+})
 
 const { isAssigned: isMentorAssigned, assign: assignMentor, optOut: optOutOfMentor } =
   useHomeMentor()
@@ -52,12 +61,9 @@ const mentorMenu = computed(() => ({
 }))
 
 /* Every module's "Personalization" item opens the same dialog; Suggested edits' "Types of edits" its own. */
-const isPersonalizationOpen = ref(false)
-const isEditTypesOpen = ref(false)
-
 function onModuleMenuSelect(value: string | number): void {
-  if (value === 'personalization') isPersonalizationOpen.value = true
-  if (value === 'edit-types') isEditTypesOpen.value = true
+  if (value === 'personalization') showDialog('personalization')
+  if (value === 'edit-types') showDialog('edit-types')
 }
 
 function onMentorMenuSelect(value: string | number): void {
@@ -68,6 +74,11 @@ function onMentorMenuSelect(value: string | number): void {
 
 <template>
   <ChromeWrapper :last-edited-notice="false">
+    <!-- ☰ with "Module settings" in it. -->
+    <template #menu>
+      <HomeMainMenu />
+    </template>
+
     <!-- The Home draws its own header: the greeting over production's page tabs. -->
     <SpecialPageWrapper :title="null" class="home-page">
       <HomePageHeader :title="pageTitle" />
@@ -119,8 +130,7 @@ function onMentorMenuSelect(value: string | number): void {
       </div>
     </SpecialPageWrapper>
 
-    <PersonalizationDialog v-model:open="isPersonalizationOpen" />
-    <EditTypesDialog v-model:open="isEditTypesOpen" />
+    <HomeDialogs />
   </ChromeWrapper>
 </template>
 

@@ -10,6 +10,7 @@ import { CdxButton } from '@wikimedia/codex'
 
 import HomeChangeCards from './HomeChangeCards.vue'
 import HomeShowMore from './HomeShowMore.vue'
+import { hasShowMore } from './homeModules'
 import { loadReviewChanges } from './loadReviewChanges'
 import { useHomeSeeds } from './useHomeSeeds'
 import { useModuleLoad } from './useModuleLoad'
@@ -69,7 +70,7 @@ function collapse(): void {
       <HomeChangeCards :cards="visible" :loading="loading" :skeletons="PAGE_SIZE" :feed="feed" />
 
       <HomeShowMore
-        v-if="!feed"
+        v-if="!feed && hasShowMore('review-changes')"
         module="review-changes"
         :has-more="hasMore"
         :expanded="expanded"

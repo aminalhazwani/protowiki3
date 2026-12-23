@@ -1,16 +1,23 @@
 <script setup lang="ts">
 /**
- * The Active discussions module's body: busy noticeboard threads, most recent
- * reply first. Only shown to Experienced editor and Real user (see `index.vue`).
- * On the Home it shows three cards and a "Show more"; as a `feed` (its own
- * page) every thread, as divider rows.
+ * The Active discussions module's body: busy threads on English Wikipedia, most
+ * recent reply first. Only shown to Experienced editor and Real user (see
+ * `index.vue`). A filter row picks every kind of discussion ("All"), the kinds
+ * picked in its dialog, or the threads the reader subscribed to (the bell, once
+ * there's one). On the Home it shows three cards and a "Show more"; as a `feed`
+ * (its own page) every thread, as divider rows.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { CdxButton } from '@wikimedia/codex'
 
 import HomeDiscussionCards from './HomeDiscussionCards.vue'
+import HomeFilterRow from './HomeFilterRow.vue'
 import HomeShowMore from './HomeShowMore.vue'
+import { ALL_DISCUSSION_TYPE_IDS } from './discussionTypes'
+import { showDialog } from './homeDialogs'
+import { hasFilters, hasShowMore } from './homeModules'
 import { loadActiveDiscussions } from './loadActiveDiscussions'
+import { discussionsMode, discussionTypes, subscribedCards } from './useHomeFilters'
 import { useModuleLoad } from './useModuleLoad'
 
 const props = defineProps<{
@@ -21,17 +28,39 @@ const props = defineProps<{
 /** Cards shown at first, and revealed by each "Show more". */
 const PAGE_SIZE = 3
 
+const showFilters = computed(() => hasFilters('active-discussions'))
+
+/* Without the filter row: every kind, as before there were filters. */
+const mode = computed(() => (showFilters.value ? discussionsMode.value : 'all'))
+
+/* The kinds to load. The bell's threads are already at hand, so it loads nothing new. */
+const typeIds = computed<readonly string[]>(() =>
+  mode.value === 'filtered' ? discussionTypes.value : ALL_DISCUSSION_TYPE_IDS,
+)
+
+const sourceKey = () => typeIds.value.join(',')
 const {
-  items: discussions,
+  items: loaded,
   loading,
   error,
   reload,
-} = useModuleLoad(
-  () => 'all',
-  (signal) => loadActiveDiscussions(signal),
+} = useModuleLoad(sourceKey, (signal) => loadActiveDiscussions(typeIds.value, signal))
+
+const discussions = computed(() =>
+  mode.value === 'subscribed' ? subscribedCards.value : loaded.value,
 )
+const isLoading = computed(() => mode.value !== 'subscribed' && loading.value)
+const hasError = computed(() => mode.value !== 'subscribed' && error.value)
 
 const shown = ref(PAGE_SIZE)
+// Another filter starts back at the first cards.
+watch(mode, () => {
+  shown.value = PAGE_SIZE
+})
+watch(sourceKey, () => {
+  shown.value = PAGE_SIZE
+})
+
 const visible = computed(() =>
   props.feed ? discussions.value : discussions.value.slice(0, shown.value),
 )
@@ -50,29 +79,38 @@ function collapse(): void {
 
 <template>
   <div ref="root" class="home-active-discussions">
-    <div v-if="error" class="home-active-discussions__error">
+    <HomeFilterRow
+      v-if="showFilters"
+      v-model="discussionsMode"
+      :filter-count="discussionTypes.length"
+      filter-noun="kinds of discussions"
+      :subscribed-count="subscribedCards.length"
+      @open-dialog="showDialog('discussion-types')"
+    />
+
+    <div v-if="hasError" class="home-active-discussions__error">
       <p>Couldn't load this section.</p>
       <CdxButton weight="quiet" @click="reload">Try again</CdxButton>
     </div>
 
-    <p v-else-if="!loading && !discussions.length" class="home-active-discussions__empty">
+    <p v-else-if="!isLoading && !discussions.length" class="home-active-discussions__empty">
       Nothing here right now.
     </p>
 
     <template v-else>
       <HomeDiscussionCards
         :cards="visible"
-        :loading="loading"
+        :loading="isLoading"
         :skeletons="PAGE_SIZE"
         :feed="feed"
       />
 
       <HomeShowMore
-        v-if="!feed"
+        v-if="!feed && hasShowMore('active-discussions')"
         module="active-discussions"
         :has-more="hasMore"
         :expanded="expanded"
-        :disabled="loading"
+        :disabled="isLoading"
         @more="shown += PAGE_SIZE"
         @collapse="collapse"
       />

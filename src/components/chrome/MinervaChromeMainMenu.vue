@@ -182,7 +182,8 @@ function onRowClick(event: MouseEvent, row: MenuRow): void {
 
     <template v-if="$slots['prototype-footer']" #footer>
       <ul class="minerva-chrome-main-menu__list minerva-chrome-main-menu__prototype">
-        <slot name="prototype-footer" />
+        <!-- `close`: a row that opens something on the page closes the drawer first. -->
+        <slot name="prototype-footer" :close="close" />
       </ul>
     </template>
   </MinervaMainMenuDrawer>
@@ -302,6 +303,46 @@ function onRowClick(event: MouseEvent, row: MenuRow): void {
   flex-shrink: 0;
   padding-bottom: 0;
   border-top: 1px solid var(--border-color-muted);
+}
+
+/*
+ * `#prototype-footer` rows are the page's own markup, so the row rules above
+ * (scoped to this component) reach them through :deep — same classes.
+ */
+.minerva-chrome-main-menu__prototype :deep(.minerva-chrome-main-menu__anchor) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.75em 0.875em;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.minerva-chrome-main-menu__prototype :deep(.minerva-chrome-main-menu__icon) {
+  flex-shrink: 0;
+  color: var(--color-subtle);
+}
+
+.minerva-chrome-main-menu__prototype :deep(.minerva-chrome-main-menu__label) {
+  overflow: hidden;
+  color: var(--color-subtle);
+  font-size: 0.875rem;
+  font-weight: bold;
+  line-height: var(--size-icon-medium, 20px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .minerva-chrome-main-menu__prototype :deep(.minerva-chrome-main-menu__anchor:hover) {
+    box-shadow: inset 4px 0 0 0 var(--box-shadow-color-progressive--focus);
+  }
 }
 
 .minerva-chrome-main-menu__prototype :deep(.minerva-chrome-main-menu__item) {

@@ -2,18 +2,25 @@
 /**
  * The Suggested edits module's body: articles with something to improve, each
  * labelled with its task. Grows from the Mock user's pages (`useHomeSeeds`); a
- * reader with none gets random suggestions. On the Home it shows three cards
- * and a "Show more"; as a `feed` (its own page) every suggestion, as divider rows.
+ * reader with none gets random suggestions. A filter row picks every type of
+ * edit ("All") or only the ones picked in "Select types of edits". On the Home
+ * it shows three cards and a "Show more"; as a `feed` (its own page) every
+ * suggestion, as divider rows.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { CdxButton } from '@wikimedia/codex'
 import { cdxIconLightbulb } from '@wikimedia/codex-icons'
 
 import { VISUAL_EDITOR_TEMPLATE_PATH } from '@/composables/webTemplatePaths'
 
 import HomeArticleCards from './HomeArticleCards.vue'
+import HomeFilterRow from './HomeFilterRow.vue'
 import HomeShowMore from './HomeShowMore.vue'
+import { showDialog } from './homeDialogs'
+import { activeMessage, hasFilters, hasShowMore, reportNoResults } from './homeModules'
 import { loadSuggestedEdits } from './loadSuggestedEdits'
+import { useEditTypes } from './useEditTypes'
+import { suggestedEditsMode } from './useHomeFilters'
 import { useHomeSeeds } from './useHomeSeeds'
 import { useModuleLoad } from './useModuleLoad'
 
@@ -26,19 +33,45 @@ const props = defineProps<{
 const PAGE_SIZE = 3
 
 const { seeds } = useHomeSeeds()
+const { selected: editTypes } = useEditTypes()
 
-const seedsKey = () => seeds.value.join('\n')
+const showFilters = computed(() => hasFilters('suggested-edits'))
+
+/*
+ * The picked types, or none for "All". Without the filter row the picks still
+ * apply: "Types of edits" in the "…" menu sets them.
+ */
+const typeFilter = computed<readonly string[] | null>(() =>
+  showFilters.value && suggestedEditsMode.value === 'all' ? null : editTypes.value,
+)
+
+const sourceKey = () => `${seeds.value.join('\n')}|${typeFilter.value?.join(',') ?? 'all'}`
 const {
   items: edits,
   loading,
   error,
   reload,
-} = useModuleLoad(seedsKey, (signal) => loadSuggestedEdits(seeds.value, signal))
+} = useModuleLoad(sourceKey, (signal) =>
+  loadSuggestedEdits(seeds.value, typeFilter.value, signal),
+)
 
 const shown = ref(PAGE_SIZE)
-// New pages to grow from start back at the first cards.
-watch(seedsKey, () => {
+// New pages to grow from, or other types, start back at the first cards.
+watch(sourceKey, () => {
   shown.value = PAGE_SIZE
+})
+
+/* The "No results" message's rule: the picked types found nothing. */
+const noResults = computed(
+  () => typeFilter.value !== null && !loading.value && !error.value && !edits.value.length,
+)
+watch(noResults, (value) => reportNoResults('suggested-edits', value), { immediate: true })
+onBeforeUnmount(() => reportNoResults('suggested-edits', false))
+
+/* While the frame's message says why there's nothing, the body doesn't say it again. */
+const isEmptyExplained = computed(() => {
+  const message = activeMessage('suggested-edits')
+  return message === 'no-results' || message === 'no-interests'
 })
 
 const visible = computed(() => (props.feed ? edits.value : edits.value.slice(0, shown.value)))
@@ -57,14 +90,22 @@ function collapse(): void {
 
 <template>
   <div ref="root" class="home-suggested-edits">
+    <HomeFilterRow
+      v-if="showFilters"
+      v-model="suggestedEditsMode"
+      :filter-count="editTypes.length"
+      filter-noun="types of edits"
+      @open-dialog="showDialog('edit-types')"
+    />
+
     <div v-if="error" class="home-suggested-edits__error">
       <p>Couldn't load this section.</p>
       <CdxButton weight="quiet" @click="reload">Try again</CdxButton>
     </div>
 
-    <p v-else-if="!loading && !edits.length" class="home-suggested-edits__empty">
-      Nothing here right now.
-    </p>
+    <template v-else-if="!loading && !edits.length">
+      <p v-if="!isEmptyExplained" class="home-suggested-edits__empty">Nothing here right now.</p>
+    </template>
 
     <template v-else>
       <HomeArticleCards
@@ -78,7 +119,7 @@ function collapse(): void {
       />
 
       <HomeShowMore
-        v-if="!feed"
+        v-if="!feed && hasShowMore('suggested-edits')"
         module="suggested-edits"
         :has-more="hasMore"
         :expanded="expanded"

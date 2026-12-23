@@ -3,6 +3,7 @@ import {
   LINK_RECOMMENDATION_ID,
   LINK_RECOMMENDATION_LABEL,
   taskTypeForTemplates,
+  templatesFor,
 } from './editTaskTypes'
 import {
   fetchLinkRecommendations,
@@ -31,14 +32,19 @@ interface Task {
   label: string
 }
 
-/** First task for a page, from its maintenance templates. */
-function templateTask(page: TaskPage): Task | null {
-  const type = taskTypeForTemplates(page.templates)
+/** Task types to look for: some picked ones, or every type (`undefined`). */
+type TypeFilter = ReadonlySet<string> | undefined
+
+/** First task for a page, from its maintenance templates (of the picked types). */
+function templateTask(page: TaskPage, types: TypeFilter): Task | null {
+  const type = taskTypeForTemplates(page.templates, types)
   return type ? { page, id: type.id, label: type.label } : null
 }
 
-function templateTasks(pages: TaskPage[]): Task[] {
-  return pages.map(templateTask).filter((task): task is Task => task !== null)
+function templateTasks(pages: TaskPage[], types: TypeFilter): Task[] {
+  return pages
+    .map((page) => templateTask(page, types))
+    .filter((task): task is Task => task !== null)
 }
 
 /** Round-robin, so the first candidates mix seeds instead of emptying one. */
@@ -74,48 +80,70 @@ async function perSeed<T>(
  * (one search per seed), and articles linking to them with an "Add a link"
  * recommendation. Mixed round-robin, own pages first.
  */
-async function personalTasks(seeds: string[], signal: AbortSignal): Promise<Task[]> {
+async function personalTasks(
+  seeds: string[],
+  types: TypeFilter,
+  signal: AbortSignal,
+): Promise<Task[]> {
+  const templates = templatesFor(types)
+  const wantsLinks = !types || types.has(LINK_RECOMMENDATION_ID)
+  const none: TaskPage[][] = []
   const [own, related, linkRecommendations] = await Promise.all([
     fetchTaskPages(seeds, signal),
-    perSeed(
-      seeds.slice(0, RELATED_SEED_COUNT),
-      (seed) => fetchTemplateTasksAbout(seed, RELATED_PER_SEED, signal),
-      signal,
-    ),
-    perSeed(
-      seeds.slice(0, LINK_RECOMMENDATION_SEEDS),
-      (seed) => fetchLinkRecommendations(seed, LINK_RECOMMENDATIONS_PER_SEED, signal),
-      signal,
-    ),
+    templates.length
+      ? perSeed(
+          seeds.slice(0, RELATED_SEED_COUNT),
+          (seed) => fetchTemplateTasksAbout(seed, templates, RELATED_PER_SEED, signal),
+          signal,
+        )
+      : none,
+    wantsLinks
+      ? perSeed(
+          seeds.slice(0, LINK_RECOMMENDATION_SEEDS),
+          (seed) => fetchLinkRecommendations(seed, LINK_RECOMMENDATIONS_PER_SEED, signal),
+          signal,
+        )
+      : none,
   ])
 
   const linkTasks = linkRecommendations.map((pages) =>
     pages.map((page) => ({ page, id: LINK_RECOMMENDATION_ID, label: LINK_RECOMMENDATION_LABEL })),
   )
   // Own pages first — they're what the reader already cares about — then a mix.
-  return [...templateTasks(own), ...interleave([...related.map(templateTasks), ...linkTasks])]
+  return [
+    ...templateTasks(own, types),
+    ...interleave([...related.map((pages) => templateTasks(pages, types)), ...linkTasks]),
+  ]
 }
 
 /**
  * Articles with something to improve, each labelled with its task ("Find a
  * reference"…). Personal when the reader has pages to grow from (`seeds`);
- * otherwise random ones.
+ * otherwise random ones. Only the picked task types when `typeIds` is given
+ * (the filter row's picks); every type without it ("All").
  */
 export async function loadSuggestedEdits(
   seeds: string[],
+  typeIds: readonly string[] | null,
   signal: AbortSignal,
 ): Promise<HomeArticleCard[]> {
   const personal = seeds.length > 0
+  const types: TypeFilter = typeIds ? new Set(typeIds) : undefined
+  if (types && !types.size) return []
 
   // Random suggestions stay for the day too, so the cards don't change each visit.
-  // `v2`: cards carry their task id.
-  const cacheKey = `v2|${utcDayKey()}|${personal ? seeds.map(titleKey).sort().join('|') : `random:${SUGGESTION_COUNT}`}`
+  // `v3`: keyed by the picked types too.
+  const typesKey = typeIds ? [...typeIds].sort().join(',') : 'all'
+  const cacheKey = `v3|${utcDayKey()}|${typesKey}|${personal ? seeds.map(titleKey).sort().join('|') : `random:${SUGGESTION_COUNT}`}`
   const cached = readDayCache<HomeArticleCard>(CACHE_SLOT, cacheKey)
   if (cached) return cached
 
+  const randomTemplates = templatesFor(types)
   const tasks = personal
-    ? await personalTasks(seeds, signal)
-    : templateTasks(await fetchRandomTaskPages(RANDOM_POOL, signal))
+    ? await personalTasks(seeds, types, signal)
+    : randomTemplates.length
+      ? templateTasks(await fetchRandomTaskPages(randomTemplates, RANDOM_POOL, signal), types)
+      : []
 
   const seen = new Set<string>()
   const cards: HomeArticleCard[] = []
